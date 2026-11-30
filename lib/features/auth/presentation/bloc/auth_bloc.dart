@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/network/auth_token_provider.dart';
 import '../../../../core/organization/active_organization_resolver.dart';
@@ -14,6 +15,7 @@ import '../../domain/entities/auth_session.dart';
 import '../../domain/usecases/login_usecase.dart';
 import '../../domain/usecases/logout_usecase.dart';
 import '../../domain/usecases/restore_session_usecase.dart';
+import '../../domain/usecases/retry_pending_session_revocations.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 
@@ -22,6 +24,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required LoginUseCase loginUseCase,
     required RestoreSessionUseCase restoreSessionUseCase,
     required LogoutUseCase logoutUseCase,
+    required RetryPendingSessionRevocations retryPendingSessionRevocations,
     required AuthTokenProvider authTokenProvider,
     required LoadUserContext loadUserContext,
     required ActiveOrganizationResolver activeOrganizationResolver,
@@ -30,6 +33,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }) : _loginUseCase = loginUseCase,
        _restoreSessionUseCase = restoreSessionUseCase,
        _logoutUseCase = logoutUseCase,
+       _retryPendingSessionRevocations = retryPendingSessionRevocations,
        _authTokenProvider = authTokenProvider,
        _loadUserContext = loadUserContext,
        _activeOrganizationResolver = activeOrganizationResolver,
@@ -46,16 +50,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthUserContextRefreshRequested>(_onUserContextRefreshRequested);
     on<AuthSessionRequiredDetected>(_onSessionRequiredDetected);
     on<AuthSessionExpiredDetected>(_onSessionExpiredDetected);
+    on<AuthSessionEndedElsewhereDetected>(_onSessionEndedElsewhereDetected);
 
     _sessionSignalsSubscription = _authTokenProvider.sessionSignals.listen((
       signal,
     ) {
-      if (signal.type == AuthSessionSignalType.sessionRequired) {
-        add(AuthSessionRequiredDetected(signal.message));
-        return;
+      switch (signal.type) {
+        case AuthSessionSignalType.sessionRequired:
+          add(AuthSessionRequiredDetected(signal.message));
+        case AuthSessionSignalType.sessionExpired:
+          add(AuthSessionExpiredDetected(signal.message));
+        case AuthSessionSignalType.sessionEndedElsewhere:
+          add(AuthSessionEndedElsewhereDetected(signal.message));
       }
-
-      add(AuthSessionExpiredDetected(signal.message));
     });
 
     add(const AuthBootstrapRequested());
@@ -64,6 +71,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final LoginUseCase _loginUseCase;
   final RestoreSessionUseCase _restoreSessionUseCase;
   final LogoutUseCase _logoutUseCase;
+  final RetryPendingSessionRevocations _retryPendingSessionRevocations;
   final AuthTokenProvider _authTokenProvider;
   final LoadUserContext _loadUserContext;
   final ActiveOrganizationResolver _activeOrganizationResolver;
@@ -94,10 +102,21 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
     final result = await _restoreSessionUseCase();
 
+    // Sesiones cerradas sin conexion en una ejecucion anterior. No bloquea el
+    // arranque.
+    unawaited(_retryPendingSessionRevocations());
+
     if (result is Success<AuthSession?>) {
       final session = result.data;
-      if (session != null && session.hasValidToken) {
+      if (session != null) {
         final resolution = await _resolveUserContext();
+        if (resolution.sessionLost) {
+          emit(
+            await _unauthenticatedState(infoMessage: resolution.errorMessage),
+          );
+          return;
+        }
+
         emit(
           state.copyWith(
             status: AuthStatus.authenticated,
@@ -119,7 +138,33 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     if (result is FailureResult<AuthSession?>) {
-      emit(await _unauthenticatedState(errorMessage: result.failure.message));
+      final failure = result.failure;
+
+      // Sesion del formato anterior (JWT sin expiracion): se pide un login
+      // nuevo. La organizacion activa es una preferencia que se vuelve a
+      // validar contra `/me/context`, asi que se conserva. El token FCM
+      // registrado con ese JWT sigue enviando push del usuario a este
+      // dispositivo: se revoca en Firebase, igual que en un logout que no pudo
+      // desregistrarlo.
+      if (failure is SessionUpgradeRequiredFailure) {
+        unawaited(_revokeDeviceTokenBestEffort());
+        emit(
+          await _unauthenticatedState(
+            infoMessage: failure.message,
+            preserveOrganizationPreference: true,
+          ),
+        );
+        return;
+      }
+
+      // Refresh Token rechazado por el backend: la sesion guardada ya no
+      // sirve y sus credenciales ya se borraron.
+      if (failure is UnauthorizedFailure) {
+        emit(await _unauthenticatedState(infoMessage: failure.message));
+        return;
+      }
+
+      emit(await _unauthenticatedState(errorMessage: failure.message));
     }
   }
 
@@ -150,9 +195,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final result = await _loginUseCase(email: email, password: password);
 
     if (result is Success<AuthSession>) {
+      // Revocaciones de sesiones anteriores cerradas sin conexion: ahora hay
+      // red. No bloquea el login.
+      unawaited(_retryPendingSessionRevocations());
+
       // El contexto se resuelve antes de emitir `authenticated`: la navegacion
       // al workspace ocurre recien cuando ya se analizo `/me/context`.
       final resolution = await _resolveUserContext();
+      if (resolution.sessionLost) {
+        emit(
+          await _unauthenticatedState(errorMessage: resolution.errorMessage),
+        );
+        return;
+      }
+
       emit(
         state.copyWith(
           status: AuthStatus.authenticated,
@@ -177,9 +233,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   /// Cierre de sesion explicito.
   ///
   /// Orden:
-  /// 1. desregistra el token FCM con el JWT todavia vigente
+  /// 1. desregistra el token FCM con la sesion todavia vigente
   ///    (`DELETE /workspace/devices` requiere autenticacion);
-  /// 2. borra la sesion local y la organizacion persistida;
+  /// 2. cierra la sesion local (credenciales, renovaciones en curso) y la
+  ///    organizacion persistida, y revoca la sesion en el backend en segundo
+  ///    plano (`POST /auth/logout` con el Refresh Token; si no hay red queda
+  ///    pendiente). Esa revocacion tambien borra en el backend los
+  ///    dispositivos FCM de la sesion;
   /// 3. emite `unauthenticated`.
   ///
   /// El paso 1 es de mejor esfuerzo y tiene tope de tiempo: si falla (sin red,
@@ -364,6 +424,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     );
   }
 
+  /// Las credenciales ya las borro el gestor de sesion antes de emitir la
+  /// senal: aca solo se sale del estado autenticado.
   Future<void> _onSessionRequiredDetected(
     AuthSessionRequiredDetected event,
     Emitter<AuthState> emit,
@@ -372,7 +434,6 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       return;
     }
 
-    await _logoutUseCase();
     emit(await _unauthenticatedState(infoMessage: event.message));
   }
 
@@ -384,27 +445,52 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       return;
     }
 
-    await _logoutUseCase();
     emit(await _unauthenticatedState(infoMessage: event.message));
   }
 
-  /// Una senal de sesion (sin token o 401) solo cierra la sesion cuando habia
-  /// una abierta: durante un logout, o con la sesion ya cerrada, una request
-  /// rezagada no debe volver a emitir el estado ni mostrar un aviso.
+  /// Otra pestana cerro la sesion o inicio otra: lo persistido (credenciales y
+  /// organizacion preferida) es de esa pestana y no se toca.
+  Future<void> _onSessionEndedElsewhereDetected(
+    AuthSessionEndedElsewhereDetected event,
+    Emitter<AuthState> emit,
+  ) async {
+    if (_ignoresSessionSignals) {
+      return;
+    }
+
+    emit(
+      await _unauthenticatedState(
+        infoMessage: event.message,
+        preserveOrganizationPreference: true,
+      ),
+    );
+  }
+
+  /// Una senal de sesion solo cierra una sesion ya establecida. Durante un
+  /// logout, con la sesion ya cerrada, o mientras el arranque o el login
+  /// todavia resuelven la sesion (esos flujos interpretan el error ellos
+  /// mismos), una request rezagada no debe emitir estado ni mostrar un aviso.
   bool get _ignoresSessionSignals =>
-      _isLoggingOut || state.status == AuthStatus.unauthenticated;
+      _isLoggingOut || state.status != AuthStatus.authenticated;
 
   /// Estado sin sesion: limpia el contexto multiempresa en memoria y borra la
   /// organizacion persistida.
   ///
   /// El borrado cubre todas las salidas de sesion (logout explicito, sesion
   /// expirada o ausente) para que la eleccion de un usuario nunca alcance la
-  /// sesion del siguiente.
+  /// sesion del siguiente. Con [preserveOrganizationPreference] solo se
+  /// limpia la memoria: la preferencia guardada sigue siendo solo eso y se
+  /// valida contra `/me/context` en el proximo login.
   Future<AuthState> _unauthenticatedState({
     String errorMessage = '',
     String infoMessage = '',
+    bool preserveOrganizationPreference = false,
   }) async {
-    await _activeOrganizationResolver.clear();
+    if (preserveOrganizationPreference) {
+      _activeOrganizationResolver.clearRuntime();
+    } else {
+      await _activeOrganizationResolver.clear();
+    }
 
     return state.copyWith(
       status: AuthStatus.unauthenticated,
@@ -446,9 +532,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     if (result is FailureResult<UserContext>) {
+      final failure = result.failure;
+
+      // La sesion dejo de ser valida mientras se cargaba el contexto (sus
+      // credenciales ya se borraron): no hay contexto que reintentar.
+      if (failure is UnauthorizedFailure || failure is SessionRequiredFailure) {
+        return _UserContextResolution(
+          errorMessage: failure.message,
+          sessionLost: true,
+        );
+      }
+
       // El contexto no se pudo validar: no se restaura ni se borra la
       // organizacion persistida, queda intacta para el proximo intento valido.
-      return _UserContextResolution(errorMessage: result.failure.message);
+      return _UserContextResolution(errorMessage: failure.message);
     }
 
     return const _UserContextResolution();
@@ -467,9 +564,13 @@ class _UserContextResolution {
     this.userContext,
     this.activeOrganizationId = '',
     this.errorMessage = '',
+    this.sessionLost = false,
   });
 
   final UserContext? userContext;
+
+  /// `/me/context` respondio que la sesion ya no es valida.
+  final bool sessionLost;
 
   /// Organizacion aplicada a `OrganizationContext`, o vacio si quedo sin
   /// resolver (0 organizaciones, varias organizaciones o error de carga).

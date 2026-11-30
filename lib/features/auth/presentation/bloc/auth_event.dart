@@ -64,3 +64,11 @@ class AuthSessionExpiredDetected extends AuthEvent {
 
   final String message;
 }
+
+/// Otra pestana (Web) cerro la sesion o inicio otra. La sesion persistida es
+/// de esa pestana: esta solo deja de estar autenticada.
+class AuthSessionEndedElsewhereDetected extends AuthEvent {
+  const AuthSessionEndedElsewhereDetected(this.message);
+
+  final String message;
+}

@@ -22,6 +22,9 @@ import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/domain/usecases/login_usecase.dart';
 import '../../features/auth/domain/usecases/logout_usecase.dart';
 import '../../features/auth/domain/usecases/restore_session_usecase.dart';
+import '../../features/auth/domain/usecases/retry_pending_session_revocations.dart';
+import '../../features/auth/data/session/auth_session_manager.dart';
+import '../../features/auth/data/session/session_revocation_queue.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/discussions/data/datasources/discussion_remote_data_source.dart';
 import '../../features/discussions/data/repositories/discussion_repository_impl.dart';
@@ -118,6 +121,7 @@ import '../organization/active_organization_storage.dart';
 import '../organization/organization_context.dart';
 import '../network/network_config.dart';
 import '../network/rest_client.dart';
+import '../storage/credential_storage.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -158,18 +162,48 @@ Future<void> configureDependencies() async {
     );
   }
 
+  // Credenciales: almacenamiento seguro en Android / iOS, `localStorage` en
+  // Web (ver CredentialStorage).
+  if (!sl.isRegistered<CredentialStorage>()) {
+    sl.registerLazySingleton<CredentialStorage>(
+      createPlatformCredentialStorage,
+    );
+  }
+
   if (!sl.isRegistered<AuthLocalDataSource>()) {
     final localDataSource = AuthLocalDataSourceImpl(
+      credentialStorage: sl<CredentialStorage>(),
       sharedPreferences: sl<SharedPreferences>(),
     );
     await localDataSource.initialize();
     sl.registerLazySingleton<AuthLocalDataSource>(() => localDataSource);
   }
 
-  if (!sl.isRegistered<AuthTokenProvider>()) {
-    sl.registerLazySingleton<AuthTokenProvider>(
-      () => sl<AuthLocalDataSource>() as AuthTokenProvider,
+  // El cliente HTTP depende del gestor de sesion y el gestor usa el cliente
+  // HTTP para renovar: el datasource remoto se resuelve recien al usarse.
+  if (!sl.isRegistered<SessionRevocationQueue>()) {
+    sl.registerLazySingleton<SessionRevocationQueue>(
+      () => SessionRevocationQueue(
+        localDataSource: sl<AuthLocalDataSource>(),
+        remoteDataSource: () => sl<AuthRemoteDataSource>(),
+      ),
     );
+  }
+
+  // La sesion se lee antes de `runApp`: el router la consulta al reconstruir
+  // la pila desde la URL (recarga de Flutter Web).
+  if (!sl.isRegistered<AuthSessionManager>()) {
+    final sessionManager = AuthSessionManager(
+      localDataSource: sl<AuthLocalDataSource>(),
+      remoteDataSource: () => sl<AuthRemoteDataSource>(),
+      revocationQueue: sl<SessionRevocationQueue>(),
+    );
+    await sessionManager.initialize();
+    sl.registerLazySingleton<AuthSessionManager>(() => sessionManager);
+  }
+
+  if (!sl.isRegistered<AuthTokenProvider>()) {
+    sl.registerLazySingleton<AuthTokenProvider>(() => sl<AuthSessionManager>());
   }
 
   if (!sl.isRegistered<RestClient>()) {
@@ -296,8 +330,12 @@ Future<void> configureDependencies() async {
   sl.registerLazySingleton<AuthRepository>(
     () => AuthRepositoryImpl(
       remoteDataSource: sl<AuthRemoteDataSource>(),
-      localDataSource: sl<AuthLocalDataSource>(),
+      sessionManager: sl<AuthSessionManager>(),
+      revocationQueue: sl<SessionRevocationQueue>(),
     ),
+  );
+  sl.registerLazySingleton<RetryPendingSessionRevocations>(
+    () => RetryPendingSessionRevocations(sl<AuthRepository>()),
   );
   sl.registerLazySingleton<LoginUseCase>(
     () => LoginUseCase(sl<AuthRepository>()),
@@ -313,6 +351,7 @@ Future<void> configureDependencies() async {
       loginUseCase: sl<LoginUseCase>(),
       restoreSessionUseCase: sl<RestoreSessionUseCase>(),
       logoutUseCase: sl<LogoutUseCase>(),
+      retryPendingSessionRevocations: sl<RetryPendingSessionRevocations>(),
       authTokenProvider: sl<AuthTokenProvider>(),
       loadUserContext: sl<LoadUserContext>(),
       activeOrganizationResolver: sl<ActiveOrganizationResolver>(),
