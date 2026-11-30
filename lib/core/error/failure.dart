@@ -46,6 +46,17 @@ class UnauthorizedFailure extends Failure {
   ]);
 }
 
+/// Habia una sesion guardada del formato anterior (JWT sin expiracion), que
+/// no se puede convertir en una sesion nueva sin las credenciales del
+/// usuario. Ya se descarto.
+class SessionUpgradeRequiredFailure extends Failure {
+  const SessionUpgradeRequiredFailure([
+    super.message =
+        'Actualizamos la seguridad de las sesiones. '
+        'Inicia sesion nuevamente.',
+  ]);
+}
+
 class PermissionDeniedFailure extends Failure {
   const PermissionDeniedFailure([
     super.message =

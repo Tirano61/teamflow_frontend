@@ -10,7 +10,15 @@ class ApiEndpoints {
   // Auth (publico)
   // ---------------------------------------------------------------------------
 
-  static const String authLogin = '/auth/login';
+  /// Login con sesion: Access Token de 15 minutos + Refresh Token rotativo.
+  static const String authSessionLogin = '/auth/session/login';
+
+  /// Renovacion de credenciales con el Refresh Token del body.
+  static const String authRefresh = '/auth/refresh';
+
+  /// Revoca una sesion. Flutter lo llama solo con el Refresh Token del body
+  /// (sin Access Token), asi funciona aunque el Access Token haya vencido.
+  static const String authLogout = '/auth/logout';
 
   // ---------------------------------------------------------------------------
   // Globales (autenticados, sin organizationId)

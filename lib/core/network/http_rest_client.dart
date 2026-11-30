@@ -9,6 +9,18 @@ import 'auth_token_provider.dart';
 import 'network_config.dart';
 import 'rest_client.dart';
 
+/// Cliente HTTP de la API TeamFlow.
+///
+/// Centraliza la autenticacion de las rutas protegidas:
+/// - inyecta el Access Token, que [AuthTokenProvider] renueva antes si esta
+///   por vencer;
+/// - ante un 401 pide una renovacion (compartida entre todas las requests que
+///   la necesiten) y reintenta la request original **una sola vez**;
+/// - si el token recien renovado tambien recibe 401, da la sesion por vencida.
+///
+/// Las rutas publicas de `/auth` (login, refresh, logout con Refresh Token)
+/// nunca llevan Access Token ni disparan renovaciones: un 401 de
+/// `POST /auth/refresh` lo interpreta quien lo llamo.
 class HttpRestClient implements RestClient {
   HttpRestClient({
     required http.Client client,
@@ -25,18 +37,15 @@ class HttpRestClient implements RestClient {
   final Uri _baseUri;
   static const Duration _requestTimeout = Duration(seconds: 15);
 
-  @override
-  Future<RestResponse<T>> get<T>(
-    String path, {
-    QueryParams? queryParameters,
-  }) async {
-    final uri = _buildUri(path, queryParameters);
-    final requiresAuth = _requiresWorkspaceAuth(path);
-    final headers = await _buildHeaders(path, requiresAuth: requiresAuth);
+  static const String _sessionExpiredMessage =
+      'Tu sesion expiro o no es valida. Inicia sesion nuevamente.';
 
-    return _send<T>(
-      request: () => _client.get(uri, headers: headers),
-      requiresAuth: requiresAuth,
+  @override
+  Future<RestResponse<T>> get<T>(String path, {QueryParams? queryParameters}) {
+    return _execute<T>(
+      path: path,
+      queryParameters: queryParameters,
+      send: (uri, headers) => _client.get(uri, headers: headers),
     );
   }
 
@@ -45,15 +54,13 @@ class HttpRestClient implements RestClient {
     String path, {
     Object? body,
     QueryParams? queryParameters,
-  }) async {
-    final uri = _buildUri(path, queryParameters);
-    final requiresAuth = _requiresWorkspaceAuth(path);
-    final headers = await _buildHeaders(path, requiresAuth: requiresAuth);
-
-    return _send<T>(
-      request: () =>
-          _client.post(uri, headers: headers, body: _encodeBody(body)),
-      requiresAuth: requiresAuth,
+  }) {
+    final encodedBody = _encodeBody(body);
+    return _execute<T>(
+      path: path,
+      queryParameters: queryParameters,
+      send: (uri, headers) =>
+          _client.post(uri, headers: headers, body: encodedBody),
     );
   }
 
@@ -65,16 +72,17 @@ class HttpRestClient implements RestClient {
     required List<int> fileBytes,
     required String fileName,
     QueryParams? queryParameters,
-  }) async {
-    final uri = _buildUri(path, queryParameters);
-    final requiresAuth = _requiresWorkspaceAuth(path);
-    final headers = await _buildHeaders(path, requiresAuth: requiresAuth);
-    headers.remove('Content-Type');
-
-    return _send<T>(
-      request: () async {
+  }) {
+    return _execute<T>(
+      path: path,
+      queryParameters: queryParameters,
+      // Un `MultipartRequest` no se puede reenviar: cada intento arma uno
+      // nuevo. El `Content-Type` (con el boundary) lo pone el propio request.
+      send: (uri, headers) async {
         final request = http.MultipartRequest('POST', uri);
-        request.headers.addAll(headers);
+        request.headers.addAll(
+          Map<String, String>.of(headers)..remove('Content-Type'),
+        );
         request.fields.addAll(fields);
         request.files.add(
           http.MultipartFile.fromBytes(
@@ -87,7 +95,6 @@ class HttpRestClient implements RestClient {
         final streamed = await _client.send(request);
         return http.Response.fromStream(streamed);
       },
-      requiresAuth: requiresAuth,
     );
   }
 
@@ -96,15 +103,13 @@ class HttpRestClient implements RestClient {
     String path, {
     Object? body,
     QueryParams? queryParameters,
-  }) async {
-    final uri = _buildUri(path, queryParameters);
-    final requiresAuth = _requiresWorkspaceAuth(path);
-    final headers = await _buildHeaders(path, requiresAuth: requiresAuth);
-
-    return _send<T>(
-      request: () =>
-          _client.put(uri, headers: headers, body: _encodeBody(body)),
-      requiresAuth: requiresAuth,
+  }) {
+    final encodedBody = _encodeBody(body);
+    return _execute<T>(
+      path: path,
+      queryParameters: queryParameters,
+      send: (uri, headers) =>
+          _client.put(uri, headers: headers, body: encodedBody),
     );
   }
 
@@ -113,15 +118,13 @@ class HttpRestClient implements RestClient {
     String path, {
     Object? body,
     QueryParams? queryParameters,
-  }) async {
-    final uri = _buildUri(path, queryParameters);
-    final requiresAuth = _requiresWorkspaceAuth(path);
-    final headers = await _buildHeaders(path, requiresAuth: requiresAuth);
-
-    return _send<T>(
-      request: () =>
-          _client.patch(uri, headers: headers, body: _encodeBody(body)),
-      requiresAuth: requiresAuth,
+  }) {
+    final encodedBody = _encodeBody(body);
+    return _execute<T>(
+      path: path,
+      queryParameters: queryParameters,
+      send: (uri, headers) =>
+          _client.patch(uri, headers: headers, body: encodedBody),
     );
   }
 
@@ -130,52 +133,94 @@ class HttpRestClient implements RestClient {
     String path, {
     Object? body,
     QueryParams? queryParameters,
-  }) async {
-    final uri = _buildUri(path, queryParameters);
-    final requiresAuth = _requiresWorkspaceAuth(path);
-    final headers = await _buildHeaders(path, requiresAuth: requiresAuth);
-
-    return _send<T>(
-      request: () =>
-          _client.delete(uri, headers: headers, body: _encodeBody(body)),
-      requiresAuth: requiresAuth,
+  }) {
+    final encodedBody = _encodeBody(body);
+    return _execute<T>(
+      path: path,
+      queryParameters: queryParameters,
+      send: (uri, headers) =>
+          _client.delete(uri, headers: headers, body: encodedBody),
     );
   }
 
-  Future<RestResponse<T>> _send<T>({
-    required Future<http.Response> Function() request,
-    required bool requiresAuth,
+  Future<RestResponse<T>> _execute<T>({
+    required String path,
+    required QueryParams? queryParameters,
+    required Future<http.Response> Function(
+      Uri uri,
+      Map<String, String> headers,
+    )
+    send,
   }) async {
-    try {
-      final response = await request().timeout(_requestTimeout);
-      final decoded = _decodeBody(response.body);
+    final uri = _buildUri(path, queryParameters);
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        if (requiresAuth && response.statusCode == 401) {
-          await _authTokenProvider.clearAccessToken();
-          _authTokenProvider.notifySessionExpired();
-          throw const UnauthorizedSessionException(
-            'Tu sesion expiro o no es valida. Inicia sesion nuevamente.',
-          );
-        }
-
-        if (requiresAuth && response.statusCode == 403) {
-          throw const PermissionDeniedException(
-            'Permisos insuficientes para esta accion. Se requiere rol developer.',
-          );
-        }
-
-        throw HttpStatusException(
-          statusCode: response.statusCode,
-          message: _resolveErrorMessage(decoded, response.statusCode),
-          body: response.body,
-        );
-      }
-
-      return RestResponse<T>(
-        data: decoded as T,
-        statusCode: response.statusCode,
+    if (!_requiresAuthentication(path)) {
+      return _handleResponse<T>(
+        await _transport(() => send(uri, _baseHeaders())),
+        requiresAuth: false,
       );
+    }
+
+    final accessToken = await _resolveAccessToken();
+    var response = await _transport(
+      () => send(uri, _authenticatedHeaders(accessToken)),
+    );
+
+    if (response.statusCode == 401) {
+      response = await _retryAfterUnauthorized(
+        rejectedAccessToken: accessToken,
+        resend: (renewedAccessToken) =>
+            send(uri, _authenticatedHeaders(renewedAccessToken)),
+      );
+    }
+
+    return _handleResponse<T>(response, requiresAuth: true);
+  }
+
+  /// 401 de una ruta protegida: renueva (o reutiliza una renovacion ya hecha
+  /// por otra request) y reintenta una sola vez.
+  Future<http.Response> _retryAfterUnauthorized({
+    required String rejectedAccessToken,
+    required Future<http.Response> Function(String accessToken) resend,
+  }) async {
+    final renewal = await _authTokenProvider.renewRejectedAccessToken(
+      rejectedAccessToken,
+    );
+
+    switch (renewal) {
+      case AccessTokenRenewed(:final accessToken):
+        final retried = await _transport(() => resend(accessToken));
+        if (retried.statusCode == 401) {
+          await _authTokenProvider.expireSession(accessToken);
+          throw const UnauthorizedSessionException(_sessionExpiredMessage);
+        }
+        return retried;
+      case AccessTokenRenewalRejected():
+      case AccessTokenRenewalSuperseded():
+        throw const UnauthorizedSessionException(_sessionExpiredMessage);
+      case AccessTokenRenewalUnavailable(:final error):
+        throw error;
+    }
+  }
+
+  Future<String> _resolveAccessToken() async {
+    final token = (await _authTokenProvider.getAccessToken())?.trim();
+    if (token == null || token.isEmpty) {
+      _authTokenProvider.notifySessionRequired();
+      throw const SessionNotStartedException(
+        'Sesion no iniciada. Inicia sesion para continuar.',
+      );
+    }
+
+    return token;
+  }
+
+  /// Envia la request y traduce los errores de transporte.
+  Future<http.Response> _transport(
+    Future<http.Response> Function() request,
+  ) async {
+    try {
+      return await request().timeout(_requestTimeout);
     } on SocketException catch (error) {
       throw NetworkException(
         'No se pudo conectar con el servidor: ${error.message}',
@@ -190,11 +235,38 @@ class HttpRestClient implements RestClient {
         'Timeout al conectar con ${_baseUri.toString()}. '
         'Revisa disponibilidad del backend y CORS.',
       );
+    }
+  }
+
+  RestResponse<T> _handleResponse<T>(
+    http.Response response, {
+    required bool requiresAuth,
+  }) {
+    final Object? decoded;
+    try {
+      decoded = _decodeBody(response.body);
     } on FormatException catch (error) {
       throw DataParsingException(
         'Respuesta con formato invalido: ${error.message}',
       );
     }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      // El 401 de una ruta protegida ya se resolvio en `_execute`.
+      if (requiresAuth && response.statusCode == 403) {
+        throw const PermissionDeniedException(
+          'Permisos insuficientes para esta accion. Se requiere rol developer.',
+        );
+      }
+
+      throw HttpStatusException(
+        statusCode: response.statusCode,
+        message: _resolveErrorMessage(decoded, response.statusCode),
+        body: response.body,
+      );
+    }
+
+    return RestResponse<T>(data: decoded as T, statusCode: response.statusCode);
   }
 
   Uri _buildUri(String path, QueryParams? queryParameters) {
@@ -218,48 +290,38 @@ class HttpRestClient implements RestClient {
     );
   }
 
-  Future<Map<String, String>> _buildHeaders(
-    String path, {
-    required bool requiresAuth,
-  }) async {
-    final headers = <String, String>{
+  Map<String, String> _baseHeaders() {
+    return <String, String>{
       'Content-Type': 'application/json',
       ..._config.defaultHeaders,
     };
+  }
 
-    if (!requiresAuth) {
-      return headers;
-    }
-
-    final token = await _authTokenProvider.getAccessToken();
-    if (token == null || token.trim().isEmpty) {
-      _authTokenProvider.notifySessionRequired();
-      throw const SessionNotStartedException(
-        'Sesion no iniciada. Inicia sesion para continuar.',
-      );
-    }
-
-    headers['Authorization'] = 'Bearer ${token.trim()}';
-    return headers;
+  Map<String, String> _authenticatedHeaders(String accessToken) {
+    return _baseHeaders()..['Authorization'] = 'Bearer $accessToken';
   }
 
   /// Rutas protegidas por JWT:
   /// - tenant: `/organizations/...`
   /// - globales: `/workspace/...`, `/me/...`, `/organization-invitations/...`,
   ///   `/users/...`
+  /// - de `/auth`, solo las que exigen Access Token ([_protectedAuthPaths]).
   ///
-  /// `/auth/login` y el resto de rutas publicas quedan fuera.
-  bool _requiresWorkspaceAuth(String path) {
+  /// El resto de `/auth` es publico para el cliente: `POST /auth/login`,
+  /// `POST /auth/session/login`, `POST /auth/refresh` y `POST /auth/logout`
+  /// (Flutter lo llama solo con el Refresh Token en el body). `auth` no es un
+  /// prefijo protegido: el refresh nunca debe disparar otro refresh.
+  bool _requiresAuthentication(String path) {
     final normalizedPath = path.trim().toLowerCase();
     final withoutLeadingSlash = normalizedPath.startsWith('/')
         ? normalizedPath.substring(1)
         : normalizedPath;
 
-    return _protectedPrefixes.any(
-      (prefix) =>
-          withoutLeadingSlash == prefix ||
-          withoutLeadingSlash.startsWith('$prefix/'),
-    );
+    bool matches(String prefix) =>
+        withoutLeadingSlash == prefix ||
+        withoutLeadingSlash.startsWith('$prefix/');
+
+    return _protectedPrefixes.any(matches) || _protectedAuthPaths.any(matches);
   }
 
   static const List<String> _protectedPrefixes = <String>[
@@ -268,6 +330,13 @@ class HttpRestClient implements RestClient {
     'users',
     'workspace',
     'me',
+  ];
+
+  /// Rutas de `/auth` que requieren Access Token (hoy Flutter no las usa).
+  static const List<String> _protectedAuthPaths = <String>[
+    'auth/sessions',
+    'auth/logout-all',
+    'auth/validate',
   ];
 
   String? _encodeBody(Object? body) {

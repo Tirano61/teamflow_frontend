@@ -119,6 +119,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         (route) => false,
       );
 
+      // Aviso del arranque (sesion vencida o del formato anterior): mientras
+      // el splash estaba activo el listener de auth no lo mostro.
+      if (state.status == AuthStatus.unauthenticated &&
+          state.infoMessage.isNotEmpty) {
+        AppRouter.scaffoldMessengerKey.currentState
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(state.infoMessage)));
+      }
+
       // Despues de navegar: lo que abran notificaciones o share-intent queda
       // encima de `home`, no debajo del reinicio de pila.
       _syncSessionDependents();
