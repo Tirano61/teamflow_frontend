@@ -38,6 +38,8 @@ class AuthRepositoryImpl implements AuthRepository {
       final previous = _sessionManager.currentSession;
       if (previous != null) {
         await _endAndRevoke();
+      } else {
+        await _revokeReplacedPersistedSession(session.sessionId);
       }
 
       await _sessionManager.startSession(session);
@@ -97,6 +99,23 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> retryPendingSessionRevocations() => _revocationQueue.flush();
+
+  /// En Web otra pestana pudo dejar guardada otra sesion (este navegador
+  /// guarda una sola). El login nuevo la reemplaza: se revoca para que no
+  /// quede activa en el backend sin nadie que tenga su Refresh Token. En
+  /// Android / iOS lo guardado coincide con la memoria (sin sesion).
+  Future<void> _revokeReplacedPersistedSession(String newSessionId) async {
+    final replaced = await _sessionManager.readPersistedSession();
+    if (replaced == null || replaced.sessionId == newSessionId) {
+      return;
+    }
+
+    await _revocationQueue.enqueue(
+      refreshToken: replaced.credentials.refreshToken,
+      sessionId: replaced.sessionId,
+    );
+    unawaited(_revocationQueue.flush());
+  }
 
   /// Cierra la sesion local y revoca la del backend.
   ///

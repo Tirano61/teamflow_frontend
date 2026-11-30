@@ -98,6 +98,16 @@ class AuthSessionManager implements AuthTokenProvider {
 
   AuthSessionModel? get currentSession => _session;
 
+  /// Sesion guardada en el almacenamiento (en Web puede ser de otra pestana),
+  /// o `null` si no hay o no se pudo leer.
+  Future<AuthSessionModel?> readPersistedSession() async {
+    try {
+      return await _localDataSource.readSession();
+    } catch (_) {
+      return null;
+    }
+  }
+
   bool takeLegacySessionDiscarded() =>
       _localDataSource.takeLegacySessionDiscarded();
 
@@ -396,6 +406,30 @@ class AuthSessionManager implements AuthTokenProvider {
       updated = current.withCredentials(renewed);
     } on DataException catch (error) {
       return _unavailable(error, _serverBackoff);
+    }
+
+    // Web: mientras viajaba la request, otra pestana pudo cerrar la sesion o
+    // guardar otra (login de otra cuenta). Guardar ahora pisaria esa sesion:
+    // se descarta el resultado y esta pestana sale de la sesion.
+    if (_localDataSource.isShared) {
+      final AuthSessionModel? persisted;
+      try {
+        persisted = await _localDataSource.readSession();
+      } catch (_) {
+        return _unavailable(
+          const NetworkException('No se pudo leer la sesion guardada.'),
+          _networkBackoff,
+        );
+      }
+
+      if (generation != _generation) {
+        return const _Superseded();
+      }
+
+      if (persisted == null || persisted.sessionId != current.sessionId) {
+        _endSessionElsewhere(generation);
+        return const _Superseded();
+      }
     }
 
     // Primero se persiste: el Refresh Token anterior ya no sirve.
