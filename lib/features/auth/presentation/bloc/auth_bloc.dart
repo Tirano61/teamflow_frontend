@@ -179,6 +179,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(
         await _unauthenticatedState(
           errorMessage: 'Email y password son obligatorios.',
+          preserveOrganizationPreference: true,
         ),
       );
       return;
@@ -226,7 +227,15 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     if (result is FailureResult<AuthSession>) {
-      emit(await _unauthenticatedState(errorMessage: result.failure.message));
+      // Login fallido: el usuario ya estaba sin sesion. La preferencia de
+      // organizacion (por ejemplo, la conservada al descartar una sesion del
+      // formato anterior) se mantiene; se valida en el proximo login.
+      emit(
+        await _unauthenticatedState(
+          errorMessage: result.failure.message,
+          preserveOrganizationPreference: true,
+        ),
+      );
     }
   }
 
