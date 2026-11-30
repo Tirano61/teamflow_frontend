@@ -22,6 +22,12 @@ abstract class AuthRepository {
   /// bloquear (queda pendiente si no hay conexion).
   Future<Result<void>> logout();
 
+  /// Registra de forma persistente que el usuario pidio cerrar la sesion
+  /// actual, antes de los pasos que pueden demorar (desregistro FCM). Si la
+  /// app se cierra en el medio, la sesion no se restaura al volver a abrirla y
+  /// su revocacion sigue pendiente.
+  Future<void> recordLogoutIntent();
+
   /// Reintenta las revocaciones de sesiones cerradas sin conexion. No lanza.
   Future<void> retryPendingSessionRevocations();
 }

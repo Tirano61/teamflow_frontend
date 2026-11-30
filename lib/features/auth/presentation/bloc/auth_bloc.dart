@@ -14,6 +14,7 @@ import '../../../user_context/domain/usecases/load_user_context.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/usecases/login_usecase.dart';
 import '../../domain/usecases/logout_usecase.dart';
+import '../../domain/usecases/record_logout_intent.dart';
 import '../../domain/usecases/restore_session_usecase.dart';
 import '../../domain/usecases/retry_pending_session_revocations.dart';
 import 'auth_event.dart';
@@ -24,6 +25,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required LoginUseCase loginUseCase,
     required RestoreSessionUseCase restoreSessionUseCase,
     required LogoutUseCase logoutUseCase,
+    required RecordLogoutIntent recordLogoutIntent,
     required RetryPendingSessionRevocations retryPendingSessionRevocations,
     required AuthTokenProvider authTokenProvider,
     required LoadUserContext loadUserContext,
@@ -33,6 +35,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }) : _loginUseCase = loginUseCase,
        _restoreSessionUseCase = restoreSessionUseCase,
        _logoutUseCase = logoutUseCase,
+       _recordLogoutIntent = recordLogoutIntent,
        _retryPendingSessionRevocations = retryPendingSessionRevocations,
        _authTokenProvider = authTokenProvider,
        _loadUserContext = loadUserContext,
@@ -71,6 +74,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final LoginUseCase _loginUseCase;
   final RestoreSessionUseCase _restoreSessionUseCase;
   final LogoutUseCase _logoutUseCase;
+  final RecordLogoutIntent _recordLogoutIntent;
   final RetryPendingSessionRevocations _retryPendingSessionRevocations;
   final AuthTokenProvider _authTokenProvider;
   final LoadUserContext _loadUserContext;
@@ -242,6 +246,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   /// Cierre de sesion explicito.
   ///
   /// Orden:
+  /// 0. registra el logout de forma persistente (revocacion pendiente). Desde
+  ///    aca, si la app se cierra antes de terminar, la sesion no se restaura
+  ///    al volver a abrirla y la revocacion sigue pendiente;
   /// 1. desregistra el token FCM con la sesion todavia vigente
   ///    (`DELETE /workspace/devices` requiere autenticacion);
   /// 2. cierra la sesion local (credenciales, renovaciones en curso) y la
@@ -270,6 +277,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     _isLoggingOut = true;
     try {
       if (state.isAuthenticated) {
+        await _recordLogoutIntent();
+
         final unregistered = await _unregisterDeviceBestEffort();
         if (!unregistered) {
           await _revokeDeviceTokenBestEffort();

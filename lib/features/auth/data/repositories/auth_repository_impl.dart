@@ -54,6 +54,16 @@ class AuthRepositoryImpl implements AuthRepository {
       return const FailureResult<AuthSession?>(SessionUpgradeRequiredFailure());
     }
 
+    // Un logout que no llego a terminar (la app se cerro despues de
+    // registrarlo) deja la sesion guardada con su revocacion pendiente: esa
+    // sesion no se restaura.
+    final stored = _sessionManager.currentSession;
+    if (stored != null && await _revocationQueue.isPending(stored.sessionId)) {
+      await _sessionManager.endSession();
+      unawaited(_revocationQueue.flush());
+      return const Success<AuthSession?>(null);
+    }
+
     try {
       final session = await _sessionManager.restore();
       return Success<AuthSession?>(session?.toEntity());
@@ -70,6 +80,19 @@ class AuthRepositoryImpl implements AuthRepository {
     } catch (error) {
       return FailureResult<void>(mapExceptionToFailure(error));
     }
+  }
+
+  @override
+  Future<void> recordLogoutIntent() async {
+    final session = _sessionManager.currentSession;
+    if (session == null) {
+      return;
+    }
+
+    await _revocationQueue.enqueue(
+      refreshToken: session.credentials.refreshToken,
+      sessionId: session.sessionId,
+    );
   }
 
   @override

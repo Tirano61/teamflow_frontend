@@ -23,6 +23,7 @@ import '../../features/auth/domain/usecases/login_usecase.dart';
 import '../../features/auth/domain/usecases/logout_usecase.dart';
 import '../../features/auth/domain/usecases/restore_session_usecase.dart';
 import '../../features/auth/domain/usecases/retry_pending_session_revocations.dart';
+import '../../features/auth/domain/usecases/record_logout_intent.dart';
 import '../../features/auth/data/session/auth_session_manager.dart';
 import '../../features/auth/data/session/session_revocation_queue.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
@@ -334,6 +335,9 @@ Future<void> configureDependencies() async {
       revocationQueue: sl<SessionRevocationQueue>(),
     ),
   );
+  sl.registerLazySingleton<RecordLogoutIntent>(
+    () => RecordLogoutIntent(sl<AuthRepository>()),
+  );
   sl.registerLazySingleton<RetryPendingSessionRevocations>(
     () => RetryPendingSessionRevocations(sl<AuthRepository>()),
   );
@@ -351,6 +355,7 @@ Future<void> configureDependencies() async {
       loginUseCase: sl<LoginUseCase>(),
       restoreSessionUseCase: sl<RestoreSessionUseCase>(),
       logoutUseCase: sl<LogoutUseCase>(),
+      recordLogoutIntent: sl<RecordLogoutIntent>(),
       retryPendingSessionRevocations: sl<RetryPendingSessionRevocations>(),
       authTokenProvider: sl<AuthTokenProvider>(),
       loadUserContext: sl<LoadUserContext>(),
