@@ -88,12 +88,19 @@ Cada renovacion valida se persiste antes de usarse (el Refresh Token anterior ya
 
 **Con conexion**:
 
-1. `DELETE /workspace/devices` con la sesion todavia vigente (tope de 5 s). Si falla, el token FCM se revoca en Firebase (comportamiento anterior).
-2. Se guarda la revocacion pendiente (Refresh Token + `sessionId`) en `CredentialStorage`.
+1. Se guarda la revocacion pendiente (Refresh Token + `sessionId`) en `CredentialStorage`. Desde este momento el logout es definitivo: si la app se cierra antes de terminar, al volver a abrirla la sesion guardada **no se restaura** (tiene una revocacion pendiente) y la revocacion se reintenta.
+2. `DELETE /workspace/devices` con la sesion todavia vigente (tope de 5 s). Si falla, el token FCM se revoca en Firebase (comportamiento anterior).
 3. Se cierra la sesion local de inmediato (memoria + almacenamiento) y se invalidan las renovaciones en curso. Tambien se limpia la organizacion activa y `AuthBloc` emite `unauthenticated`; las rutas tenant se descartan con el reinicio de pila.
 4. En segundo plano: `POST /auth/logout` con `{ "refreshToken": ... }` y sin Access Token. El backend revoca la sesion y borra sus dispositivos FCM. Al confirmar, se borra la revocacion pendiente.
 
-**Sin conexion**: los pasos 1 y 4 fallan sin bloquear la UI. La sesion local se cierra igual y la revocacion queda guardada (nunca en `SharedPreferences`). Se reintenta al arrancar la app y despues de cada login, sin bloquearlos. Las pendientes se descartan a los 30 dias (la sesion ya vencio por inactividad), con un maximo de 10.
+**Sin conexion**: los pasos 2 y 4 fallan sin bloquear la UI. La sesion local se cierra igual y la revocacion queda guardada (nunca en `SharedPreferences`). Se reintenta al arrancar la app, despues de cada login y en cada logout, sin bloquearlos. Las pendientes se descartan a los 30 dias (la sesion ya vencio por inactividad), con un maximo de 10.
+
+**Cola de revocaciones** (`SessionRevocationQueue`):
+
+- Solo se serializa la lista guardada (operacion local). Las requests al backend van por fuera, asi que encolar un logout nunca espera a la red.
+- Un solo vaciado a la vez. Un pedido durante un vaciado agrega una pasada mas.
+- Cada vaciado termina en la primera falla de red, 5xx o 429: no hay reintentos en bucle. 400 (token mal formado) se descarta.
+- Cada sesion tiene su propia entrada. Una entrada se quita solo si sigue igual (misma sesion y mismo Refresh Token): si se volvio a encolar con un token mas nuevo, se conserva.
 
 **Cambio de cuenta**: el usuario nuevo nunca usa credenciales del anterior. La revocacion pendiente del anterior solo sirve para revocar, y las requests rezagadas del anterior no renuevan ni cierran la sesion nueva.
 
@@ -106,10 +113,21 @@ Cada renovacion valida se persiste antes de usarse (el Refresh Token anterior ya
   - si la sesion guardada desaparecio o es otra, esta pestana sale de la sesion sin tocar lo guardado.
 
   Dos pestanas nunca rotan el mismo Refresh Token a la vez. Si una pestana se cierra con el lock tomado, el navegador lo libera.
+- **Antes de guardar una renovacion** se vuelve a leer `localStorage`. Si mientras viajaba la request otra pestana cerro la sesion o inicio otra, el resultado se descarta y esta pestana sale de la sesion. Una renovacion tardia nunca pisa la sesion de otra pestana. Entre esa lectura y la escritura queda una ventana de microsegundos: `localStorage` no tiene transacciones entre pestanas.
+- **Login que reemplaza otra sesion**: el navegador guarda una sola sesion. Si al iniciar sesion habia guardada otra (de otra pestana, que la pierde), esa sesion se revoca en el backend para que no quede activa sin nadie que tenga su Refresh Token.
 - **Cambios de otra pestana** (evento `storage`):
   - misma sesion con tokens nuevos: se adoptan;
   - sesion borrada (logout) u otra sesion (login de otra cuenta o de nuevo): la pestana vuelve al login con "La sesion se cerro o cambio en otra pestana". No borra lo guardado ni la organizacion preferida, que son de la otra pestana.
-- **Sin Web Locks** (contexto no seguro, por ejemplo HTTP en una IP de la red local; navegadores antiguos): la exclusion es solo dentro de la pestana. Si el refresh responde 401, se espera hasta 2 s a que otra pestana guarde su rotacion antes de dar la sesion por perdida, y no se revoca la sesion. Dos pestanas que renueven a la vez pueden terminar con una pestana en el login. `http://localhost` y HTTPS son contextos seguros.
+- **Sin Web Locks** (contexto no seguro, por ejemplo HTTP en una IP de la red local; navegadores antiguos): **no hay exclusion entre pestanas**, solo dentro de cada una.
+  - Dos pestanas pueden presentar el mismo Refresh Token. El backend rota una sola vez: una recibe 200 y la otra 401.
+  - La que recibe 401 relee `localStorage` cada 250 ms durante 2 s. Si la ganadora guardo su rotacion, la adopta; si no, sale al login. Sin exclusion garantizada tampoco revoca la sesion, porque la ganadora puede estar usandola.
+  - Probado el 30/11/2026 (build con `navigator.locks` eliminado, dos pestanas recargadas a la vez): 200 + 401, la segunda adopto y las dos siguieron con sesion.
+  - **No esta garantizado**: si la respuesta de la ganadora tarda mas de 2 s en llegar a su pestana, la otra termina en el login.
+  - `http://localhost` y HTTPS son contextos seguros (con Web Locks).
+- **Pestana cerrada durante una renovacion**:
+  - Si la request todavia no llego al backend, no paso nada: el navegador libera el lock y la otra pestana renueva normalmente.
+  - Si el backend ya roto y la respuesta se perdio con la pestana, el token guardado es el anterior. La otra pestana recibe 401 (reutilizacion), vuelve al login y revoca esa sesion huerfana. No se puede recuperar sin una ventana de gracia en el backend, que no existe a proposito.
+- Una conexion reiniciada durante el refresh puede verse como dos `POST /auth/refresh` en la red: Chrome reintenta la request a nivel de transporte cuando un socket reutilizado se cierra. La app hace un solo intento.
 
 ## Limitaciones Web
 
@@ -122,6 +140,13 @@ Cada renovacion valida se persiste antes de usarse (el Refresh Token anterior ya
 - El registro del token (`POST /workspace/devices`) usa el Access Token de la sesion: el backend asocia `user_devices.session_id` (Flutter no envia `sessionId`). Se vuelve a registrar al iniciar sesion y al arrancar con una sesion guardada; el backend lo hace idempotente.
 - Despues del logout `NotificationBloc` no registra tokens (no hay sesion). Una registracion en vuelo durante el logout termina rechazada por el backend o borrada por la revocacion (ver "Sesiones y FCM" en la documentacion del backend).
 - FCM sigue solo en Android (`FirebaseMessagingNoOpDataSource` en Web e iOS). El payload y la navegacion desde push no cambian.
+
+## Discrepancias con la documentacion del backend
+
+Detectadas al verificar el 30/11/2026. El backend no se modifico desde el frontend.
+
+- `teamflow_backend/docs/workspace-endpoints.md`, "Esquema de `user_devices.session_id`", dice que la columna todavia no existe en Neon. Verificado en solo lectura: existe, con la FK `FK_259e90b536c46460cdee0986119` (`ON DELETE CASCADE`) y el indice `IDX_user_devices_session_id`. Esa seccion y "Sesiones y FCM" deben actualizarse.
+- Para probar Flutter Web contra el backend local, el origen tiene que estar en `ALLOWED_CORS_ORIGINS` (`src/config/cors.config.ts`). `http://localhost:8080` lo esta; otros puertos, como el 8085, reciben un 500 en el preflight. No es un error de contrato, pero conviene documentarlo.
 
 ## Logs
 
