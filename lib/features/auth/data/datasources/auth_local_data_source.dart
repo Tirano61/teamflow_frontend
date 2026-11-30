@@ -54,7 +54,11 @@ abstract class AuthLocalDataSource {
 
   Future<void> addPendingRevocation(PendingSessionRevocationModel revocation);
 
-  Future<void> removePendingRevocation(String sessionId);
+  /// Quita [revocation] si sigue igual (misma sesion y mismo Refresh Token).
+  /// Si mientras tanto se volvio a encolar con otro token, se conserva.
+  Future<void> removePendingRevocation(
+    PendingSessionRevocationModel revocation,
+  );
 }
 
 class AuthLocalDataSourceImpl implements AuthLocalDataSource {
@@ -210,9 +214,15 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   }
 
   @override
-  Future<void> removePendingRevocation(String sessionId) async {
+  Future<void> removePendingRevocation(
+    PendingSessionRevocationModel revocation,
+  ) async {
     final items = (await readPendingRevocations())
-        .where((item) => item.sessionId != sessionId)
+        .where(
+          (item) =>
+              item.sessionId != revocation.sessionId ||
+              item.refreshToken != revocation.refreshToken,
+        )
         .toList(growable: false);
 
     if (items.isEmpty) {

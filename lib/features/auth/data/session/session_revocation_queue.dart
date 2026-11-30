@@ -36,15 +36,24 @@ class SessionRevocationQueue {
   /// depende de esta cola.
   final AuthRemoteDataSource Function() _remoteDataSource;
 
-  final SerialTaskQueue _queue = SerialTaskQueue();
+  /// Serializa solo las lecturas y escrituras de la lista persistida (operacion
+  /// local de milisegundos). Las requests al backend corren fuera: un `enqueue`
+  /// (logout) nunca espera a la red.
+  final SerialTaskQueue _storage = SerialTaskQueue();
+
+  /// Vaciado en curso. Un `flush` pedido mientras tanto no arranca otro: marca
+  /// [_flushAgain] para dar una pasada mas sobre lo que se encolo despues.
+  Future<void>? _flushing;
+  bool _flushAgain = false;
 
   /// Persiste la revocacion de la sesion. Termina cuando quedo guardada (no
-  /// espera al backend).
+  /// espera al backend). Una revocacion de la misma sesion reemplaza a la
+  /// anterior (con el Refresh Token mas reciente).
   Future<void> enqueue({
     required String refreshToken,
     required String sessionId,
   }) {
-    return _queue.run(() async {
+    return _storage.run(() async {
       try {
         await _localDataSource.addPendingRevocation(
           PendingSessionRevocationModel(
@@ -63,12 +72,47 @@ class SessionRevocationQueue {
     });
   }
 
-  /// Intenta todas las revocaciones pendientes. No lanza.
-  Future<void> flush() {
-    return _queue.run(() async {
-      List<PendingSessionRevocationModel> pending;
+  /// `true` si hay una revocacion pendiente de [sessionId]: esa sesion se esta
+  /// cerrando (o se cerro) y no debe restaurarse.
+  Future<bool> isPending(String sessionId) {
+    return _storage.run(() async {
       try {
-        pending = await _localDataSource.readPendingRevocations();
+        return (await _localDataSource.readPendingRevocations()).any(
+          (revocation) => revocation.sessionId == sessionId,
+        );
+      } catch (_) {
+        return false;
+      }
+    });
+  }
+
+  /// Intenta todas las revocaciones pendientes. No lanza. Una sola pasada a la
+  /// vez; termina en la primera falla de red, 5xx o 429 (se reintenta en el
+  /// proximo arranque, login o logout), asi que no hay reintentos en bucle.
+  Future<void> flush() {
+    final running = _flushing;
+    if (running != null) {
+      _flushAgain = true;
+      return running;
+    }
+
+    late final Future<void> operation;
+    operation = _drain().whenComplete(() {
+      if (identical(_flushing, operation)) {
+        _flushing = null;
+      }
+    });
+    _flushing = operation;
+    return operation;
+  }
+
+  Future<void> _drain() async {
+    do {
+      _flushAgain = false;
+
+      final List<PendingSessionRevocationModel> pending;
+      try {
+        pending = await _storage.run(_localDataSource.readPendingRevocations);
       } catch (_) {
         return;
       }
@@ -85,12 +129,14 @@ class SessionRevocationQueue {
         }
 
         try {
-          await _localDataSource.removePendingRevocation(revocation.sessionId);
+          await _storage.run(
+            () => _localDataSource.removePendingRevocation(revocation),
+          );
         } catch (_) {
           return;
         }
       }
-    });
+    } while (_flushAgain);
   }
 
   /// `true` si la revocacion termino (revocada, ya estaba revocada o es
