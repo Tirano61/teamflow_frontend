@@ -4,9 +4,20 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'core/di/service_locator.dart';
+import 'core/network/network_config.dart';
+import 'core/widgets/configuration_error_app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Sin una URL de backend valida no se inicializa nada que pueda hacer
+  // requests: una build release mal configurada no cae en ningun backend.
+  try {
+    NetworkConfig.fromEnvironment();
+  } on NetworkConfigException catch (error) {
+    runApp(ConfigurationErrorApp(message: error.message));
+    return;
+  }
 
   await _initializeFirebaseSafely();
 
