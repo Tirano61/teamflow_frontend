@@ -47,7 +47,7 @@ Logs: el registro no escribe logs. El evento `RegistrationSubmitted` lleva la co
 
 1. `POST /auth/session/login` con `email`, `password` y `device.platform` (`ANDROID`, `IOS`, `WEB`; `UNKNOWN` en escritorio). No se envia `device.label` ni identificadores de hardware. La contrasena no se guarda.
 2. La respuesta (`id`, `email`, `fullName`, `roles`, `accessToken`, `accessTokenExpiresAt`, `refreshToken`, `refreshTokenExpiresAt`, `sessionId`) se guarda completa en `CredentialStorage` antes de usarla.
-3. `/me/context`, seleccion de organizacion y navegacion siguen igual que antes (`AuthBloc`, `ActiveOrganizationResolver`, `PostAuthDestinationResolver`).
+3. `/me/context`, seleccion de organizacion y navegacion siguen igual que antes (`AuthBloc`, `ActiveOrganizationResolver`, `PostAuthDestinationResolver`). Como se mantiene al dia ese contexto mientras la app esta abierta: [user-context.md](user-context.md).
 4. Se reintentan en segundo plano las revocaciones pendientes de sesiones anteriores.
 
 La sesion es del usuario, no de una organizacion: cambiar de organizacion no crea sesion ni renueva tokens.

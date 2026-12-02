@@ -17,6 +17,11 @@ import '../../../auth/presentation/bloc/auth_bloc.dart';
 /// organizacion, esa pantalla es el acceso a `Crear organizacion`. Con una sola
 /// organizacion cambia el icono y el tooltip, porque no hay nada entre lo que
 /// alternar.
+///
+/// Es tambien el indicador de invitaciones pendientes: el icono lleva un
+/// contador cuando `/me/context` trae invitaciones, porque es en ese selector
+/// donde se aceptan. El contador se actualiza con cada carga del contexto
+/// (por ejemplo, al volver a la app).
 class ActiveOrganizationAction extends StatelessWidget {
   const ActiveOrganizationAction({super.key});
 
@@ -37,17 +42,30 @@ class ActiveOrganizationAction extends StatelessWidget {
     final maxLabelWidth = isCompact ? 110.0 : 200.0;
 
     final canSwitch = state.canSwitchOrganization;
+    final pendingInvitationCount = state.pendingInvitationCount;
+    final baseTooltip = canSwitch
+        ? 'Cambiar organizacion'
+        : 'Tus organizaciones';
+    final tooltip = switch (pendingInvitationCount) {
+      0 => baseTooltip,
+      1 => '$baseTooltip (1 invitacion pendiente)',
+      _ => '$baseTooltip ($pendingInvitationCount invitaciones pendientes)',
+    };
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
       child: Tooltip(
-        message: canSwitch ? 'Cambiar organizacion' : 'Tus organizaciones',
+        message: tooltip,
         child: TextButton.icon(
           onPressed: () =>
               Navigator.pushNamed(context, AppRoutes.organizationSwitch),
-          icon: Icon(
-            canSwitch ? Icons.swap_horiz_rounded : Icons.apartment_outlined,
-            size: 18,
+          icon: Badge.count(
+            count: pendingInvitationCount,
+            isLabelVisible: pendingInvitationCount > 0,
+            child: Icon(
+              canSwitch ? Icons.swap_horiz_rounded : Icons.apartment_outlined,
+              size: 18,
+            ),
           ),
           label: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxLabelWidth),

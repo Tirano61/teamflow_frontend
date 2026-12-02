@@ -41,7 +41,10 @@ class PendingInvitationsSection extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final descriptionText = description?.trim() ?? '';
 
-    return BlocListener<OrganizationInvitationBloc, OrganizationInvitationState>(
+    return BlocListener<
+      OrganizationInvitationBloc,
+      OrganizationInvitationState
+    >(
       listenWhen: (previous, current) => previous.status != current.status,
       listener: (context, state) {
         switch (state.status) {
@@ -54,6 +57,13 @@ class PendingInvitationsSection extends StatelessWidget {
             );
           case OrganizationInvitationStatus.error:
             _showMessage(context, state.errorMessage);
+            // La invitacion pudo dejar de ser valida (cancelada, vencida, ya
+            // aceptada en otro dispositivo): se pide la lista actualizada
+            // sin interrumpir la pantalla. Si el fallo fue de red, la lista
+            // visible se conserva.
+            context.read<AuthBloc>().add(
+              const AuthUserContextSyncRequested(UserContextSyncTrigger.manual),
+            );
           case OrganizationInvitationStatus.initial:
           case OrganizationInvitationStatus.accepting:
             break;

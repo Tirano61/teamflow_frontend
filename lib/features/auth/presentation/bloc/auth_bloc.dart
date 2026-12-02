@@ -7,9 +7,12 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/network/auth_token_provider.dart';
 import '../../../../core/organization/active_organization_resolver.dart';
+import '../../../memberships/domain/entities/membership_role.dart';
 import '../../../notifications/domain/usecases/revoke_device_token.dart';
 import '../../../notifications/domain/usecases/unregister_device.dart';
 import '../../../user_context/domain/entities/user_context.dart';
+import '../../../user_context/domain/entities/user_context_change.dart';
+import '../../../user_context/domain/entities/user_organization.dart';
 import '../../../user_context/domain/usecases/load_user_context.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/usecases/login_usecase.dart';
@@ -51,6 +54,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // Cubre tambien `AuthUserContextRetryRequested`, que es un subtipo: se
     // registra solo el evento base para no ejecutar el handler dos veces.
     on<AuthUserContextRefreshRequested>(_onUserContextRefreshRequested);
+    on<AuthUserContextSyncRequested>(_onUserContextSyncRequested);
     on<AuthSessionRequiredDetected>(_onSessionRequiredDetected);
     on<AuthSessionExpiredDetected>(_onSessionExpiredDetected);
     on<AuthSessionEndedElsewhereDetected>(_onSessionEndedElsewhereDetected);
@@ -92,6 +96,41 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   /// para el usuario: el logout ya va a dejar la sesion cerrada.
   bool _isLoggingOut = false;
 
+  /// Cambia cada vez que la sesion deja de ser la misma (logout, sesion
+  /// vencida o cerrada en otra pestana). Una carga de `/me/context` iniciada
+  /// con otra generacion es de una sesion anterior (o de otra cuenta) y se
+  /// descarta sin tocar el estado ni la organizacion activa.
+  int _sessionGeneration = 0;
+
+  /// Numero de la ultima carga de `/me/context` iniciada. Solo se aplica la
+  /// respuesta de la ultima: una respuesta vieja nunca pisa a una mas nueva.
+  int _contextRequestSequence = 0;
+
+  /// Ultima actividad de carga de `/me/context` (de cualquier tipo): su
+  /// inicio y, al llegar la respuesta, su fin. Limita las actualizaciones en
+  /// segundo plano; contar el fin evita repetir la carga cuando la anterior
+  /// tardo (por ejemplo, el selector que se abre despues de un login lento).
+  DateTime? _lastContextRequestAt;
+
+  /// Cola de las secciones que modifican la organizacion activa
+  /// (`OrganizationContext` + preferencia persistida + estado). Los handlers
+  /// de AuthBloc corren en paralelo: sin esta cola, una seleccion de
+  /// organizacion y la aplicacion de un contexto podrian intercalarse entre
+  /// sus `await` y dejar el runtime y el estado apuntando a organizaciones
+  /// distintas. Las secciones son cortas (memoria y almacenamiento local),
+  /// nunca incluyen requests al backend y no se anidan.
+  Future<void> _organizationMutationTail = Future<void>.value();
+
+  /// Minimo entre actualizaciones disparadas al volver a primer plano: en
+  /// Android las notificaciones, los dialogos del sistema o alternar apps
+  /// generan varios regresos seguidos, y en Web cada cambio de pestana.
+  static const Duration _resumeSyncInterval = Duration(seconds: 30);
+
+  /// Minimo entre una carga y la actualizacion por abrir el selector: el
+  /// selector posterior al login aparece justo despues de cargar el contexto
+  /// y no necesita pedirlo otra vez.
+  static const Duration _selectorSyncInterval = Duration(seconds: 5);
+
   Future<void> _onBootstrapRequested(
     AuthBootstrapRequested event,
     Emitter<AuthState> emit,
@@ -114,6 +153,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final session = result.data;
       if (session != null) {
         final resolution = await _resolveUserContext();
+        // La sesion cambio mientras se cargaba el contexto: el flujo que la
+        // cambio ya emitio su estado.
+        if (resolution.isStale) {
+          return;
+        }
+
         if (resolution.sessionLost) {
           emit(
             await _unauthenticatedState(infoMessage: resolution.errorMessage),
@@ -207,6 +252,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       // El contexto se resuelve antes de emitir `authenticated`: la navegacion
       // al workspace ocurre recien cuando ya se analizo `/me/context`.
       final resolution = await _resolveUserContext();
+      if (resolution.isStale) {
+        return;
+      }
+
       if (resolution.sessionLost) {
         emit(
           await _unauthenticatedState(errorMessage: resolution.errorMessage),
@@ -275,6 +324,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     _isLoggingOut = true;
+    // Desde aca cualquier `/me/context` en curso es de la sesion que se cierra.
+    _sessionGeneration++;
     try {
       if (state.isAuthenticated) {
         await _recordLogoutIntent();
@@ -356,17 +407,26 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       return;
     }
 
-    // Solo se acepta una organizacion a la que el usuario pertenece segun el
-    // ultimo `/me/context`.
-    final belongsToUser = state.organizations.any(
-      (organization) => organization.id == organizationId,
-    );
-    if (!belongsToUser) {
-      return;
-    }
+    await _runOrganizationMutation(() async {
+      // Se vuelve a comprobar dentro de la cola: un contexto aplicado mientras
+      // tanto pudo cambiar la organizacion activa o la lista.
+      if (!state.isAuthenticated ||
+          state.activeOrganizationId == organizationId) {
+        return;
+      }
 
-    await _activeOrganizationResolver.select(organizationId);
-    emit(state.copyWith(activeOrganizationId: organizationId));
+      // Solo se acepta una organizacion a la que el usuario pertenece segun
+      // el ultimo `/me/context`.
+      final belongsToUser = state.organizations.any(
+        (organization) => organization.id == organizationId,
+      );
+      if (!belongsToUser) {
+        return;
+      }
+
+      await _activeOrganizationResolver.select(organizationId);
+      emit(state.copyWith(activeOrganizationId: organizationId));
+    });
   }
 
   /// Deja activa la organizacion recien creada en `POST /organizations`.
@@ -423,11 +483,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       state.copyWith(isUserContextLoading: true, userContextErrorMessage: ''),
     );
 
+    final generation = _sessionGeneration;
     final resolution = await _resolveUserContext();
 
-    // La sesion pudo caer mientras se recargaba el contexto (401): en ese caso
-    // manda el flujo de sesion existente y no se pisa el estado.
-    if (!state.isAuthenticated) {
+    // La sesion pudo caer mientras se recargaba el contexto (401, logout,
+    // cambio de cuenta): en ese caso manda el flujo de sesion existente, que
+    // ya reinicio el estado, y no se pisa nada.
+    if (generation != _sessionGeneration || !state.isAuthenticated) {
+      return;
+    }
+
+    // Superada por una carga posterior de la misma sesion: esa carga aplica
+    // su resultado; aca solo se libera la marca de recarga.
+    if (resolution.isStale) {
+      emit(state.copyWith(isUserContextLoading: false));
       return;
     }
 
@@ -438,8 +507,235 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         activeOrganizationId: resolution.activeOrganizationId,
         userContextErrorMessage: resolution.errorMessage,
         isUserContextLoading: false,
+        // Una recarga correcta tambien resuelve un fallo anterior de la
+        // actualizacion en segundo plano.
+        userContextSyncErrorMessage: resolution.userContext == null ? null : '',
       ),
     );
+  }
+
+  /// Actualizacion de `/me/context` en segundo plano.
+  ///
+  /// - No limpia la organizacion activa mientras espera: el Workspace sigue
+  ///   funcionando y las requests tenant en curso no se interrumpen.
+  /// - Si falla (red, 5xx, timeout) conserva el contexto anterior, que sigue
+  ///   siendo valido, y solo deja el error en
+  ///   `userContextSyncErrorMessage`. Un 401 lo resuelve el flujo de sesion
+  ///   (renovacion o cierre); nunca se cierra la sesion por un error de red.
+  /// - Si la organizacion activa sigue en el contexto nuevo no se toca; si
+  ///   desaparecio, se aplica la regla de seleccion de siempre
+  ///   ([ActiveOrganizationResolver.resolveForUserContext]) y el listener
+  ///   central de la app reinicia la navegacion.
+  /// - No se superpone con otra carga: si hay una recarga o una actualizacion
+  ///   en curso, esta se descarta (la que esta en curso ya trae datos
+  ///   nuevos).
+  Future<void> _onUserContextSyncRequested(
+    AuthUserContextSyncRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    if (!state.isAuthenticated ||
+        _isLoggingOut ||
+        state.isUserContextBusy ||
+        !_isSyncDue(event.trigger)) {
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isUserContextSyncing: true,
+        userContextSyncErrorMessage: '',
+      ),
+    );
+
+    final load = await _requestUserContext();
+
+    // Logout, sesion vencida o cambio de cuenta mientras tanto: el estado ya
+    // lo reinicio ese flujo (incluido `isUserContextSyncing`).
+    if (load.generation != _sessionGeneration || !state.isAuthenticated) {
+      return;
+    }
+
+    // Una recarga posterior (por ejemplo, despues de aceptar una invitacion)
+    // trae datos mas nuevos: esta respuesta se descarta.
+    if (load.sequence != _contextRequestSequence) {
+      emit(state.copyWith(isUserContextSyncing: false));
+      return;
+    }
+
+    final result = load.result;
+    if (result is FailureResult<UserContext>) {
+      final failure = result.failure;
+      final sessionLost =
+          failure is UnauthorizedFailure || failure is SessionRequiredFailure;
+      emit(
+        state.copyWith(
+          isUserContextSyncing: false,
+          // La perdida de sesion la informa su propio flujo (senal de sesion).
+          userContextSyncErrorMessage: sessionLost
+              ? ''
+              : _syncFailureMessage(failure),
+        ),
+      );
+      return;
+    }
+
+    if (result is! Success<UserContext>) {
+      emit(state.copyWith(isUserContextSyncing: false));
+      return;
+    }
+
+    final userContext = result.data;
+
+    // Defensa adicional contra respuestas de otra cuenta: el contexto debe
+    // ser del usuario de la sesion actual.
+    final sessionUserId = state.session?.user.id.trim() ?? '';
+    if (sessionUserId.isNotEmpty &&
+        userContext.user.id.trim() != sessionUserId) {
+      emit(state.copyWith(isUserContextSyncing: false));
+      return;
+    }
+
+    await _runOrganizationMutation(() async {
+      if (load.generation != _sessionGeneration || !state.isAuthenticated) {
+        return;
+      }
+
+      if (load.sequence != _contextRequestSequence) {
+        emit(state.copyWith(isUserContextSyncing: false));
+        return;
+      }
+
+      final previous = state;
+      final keptOrganizationId = _activeOrganizationResolver.keepIfStillValid(
+        previous.activeOrganizationId,
+        userContext,
+      );
+      final activeOrganizationId =
+          keptOrganizationId ??
+          await _activeOrganizationResolver.resolveForUserContext(userContext);
+
+      // `resolveForUserContext` espera el almacenamiento local: la sesion
+      // pudo cerrarse en ese lapso (su borrado espera en la cola y queda
+      // como ultima palabra).
+      if (load.generation != _sessionGeneration || !state.isAuthenticated) {
+        return;
+      }
+
+      final change = UserContextChange.between(
+        previousContext: previous.userContext,
+        previousActiveOrganizationId: previous.activeOrganizationId,
+        currentContext: userContext,
+        currentActiveOrganizationId: activeOrganizationId,
+      );
+      final notice = _noticeFor(change);
+
+      emit(
+        state.copyWith(
+          userContext: userContext,
+          activeOrganizationId: activeOrganizationId,
+          isUserContextSyncing: false,
+          userContextSyncErrorMessage: '',
+          userContextErrorMessage: '',
+          userContextNotice: notice.isEmpty ? null : notice,
+          userContextNoticeVersion: notice.isEmpty
+              ? null
+              : state.userContextNoticeVersion + 1,
+          workspaceResetVersion: change.permissionsReduced
+              ? state.workspaceResetVersion + 1
+              : null,
+        ),
+      );
+    });
+  }
+
+  /// Limita las actualizaciones en segundo plano segun su motivo. Cuenta
+  /// cualquier carga anterior de `/me/context` (arranque, login, recarga o
+  /// actualizacion), haya terminado bien o no.
+  bool _isSyncDue(UserContextSyncTrigger trigger) {
+    final Duration minimumInterval;
+    switch (trigger) {
+      case UserContextSyncTrigger.manual:
+        return true;
+      case UserContextSyncTrigger.appResumed:
+        minimumInterval = _resumeSyncInterval;
+      case UserContextSyncTrigger.selectorOpened:
+        minimumInterval = _selectorSyncInterval;
+    }
+
+    final last = _lastContextRequestAt;
+    return last == null || DateTime.now().difference(last) >= minimumInterval;
+  }
+
+  /// Mensaje breve para el aviso de actualizacion fallida.
+  ///
+  /// El detalle tecnico del cliente HTTP (URL, CORS, `Failed to fetch`) no
+  /// sirve al usuario: queda solo en el log de depuracion. Los mensajes del
+  /// resto de la app no cambian (no se toca el mapeo global de errores).
+  String _syncFailureMessage(Failure failure) {
+    if (kDebugMode) {
+      // Los mensajes de `Failure` no incluyen credenciales.
+      debugPrint(
+        '[CONTEXT] sync failed: ${failure.runtimeType}: ${failure.message}',
+      );
+    }
+
+    if (failure is NetworkFailure) {
+      return 'No hay conexion con el servidor. '
+          'Revisa tu conexion e intentalo de nuevo.';
+    }
+
+    if (failure is ServerFailure) {
+      if (failure.statusCode == 429) {
+        return 'Demasiados intentos. Espera unos instantes y vuelve a '
+            'intentarlo.';
+      }
+
+      if (failure.statusCode >= 500) {
+        return 'El servidor no esta disponible en este momento. '
+            'Intentalo de nuevo en unos instantes.';
+      }
+    }
+
+    return 'No se pudo completar la actualizacion. Intentalo de nuevo.';
+  }
+
+  /// Texto del aviso para un cambio detectado en segundo plano. Vacio si no
+  /// hay nada que avisar.
+  String _noticeFor(UserContextChange change) {
+    final lost = change.lostOrganization;
+    if (lost != null) {
+      final lostLabel = _organizationLabel(lost, 'la organizacion activa');
+      final replacement = change.replacementOrganization;
+      if (replacement == null) {
+        return 'Ya no tienes acceso a $lostLabel.';
+      }
+
+      final replacementLabel = _organizationLabel(
+        replacement,
+        'otra organizacion',
+      );
+      return 'Ya no tienes acceso a $lostLabel. '
+          'Ahora trabajas en $replacementLabel.';
+    }
+
+    final organization = change.roleChangedOrganization;
+    if (organization != null) {
+      final roleLabel =
+          MembershipRole.fromApiValue(organization.role)?.label ??
+          organization.role.trim();
+      final label = _organizationLabel(organization, 'la organizacion');
+      return 'Tu rol en $label ahora es $roleLabel.';
+    }
+
+    return '';
+  }
+
+  static String _organizationLabel(
+    UserOrganization organization,
+    String fallback,
+  ) {
+    final name = organization.displayName;
+    return name.isEmpty ? fallback : '"$name"';
   }
 
   /// Las credenciales ya las borro el gestor de sesion antes de emitir la
@@ -504,11 +800,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     String infoMessage = '',
     bool preserveOrganizationPreference = false,
   }) async {
-    if (preserveOrganizationPreference) {
-      _activeOrganizationResolver.clearRuntime();
-    } else {
-      await _activeOrganizationResolver.clear();
-    }
+    // Toda carga de `/me/context` en curso queda descartada: era de esta
+    // sesion y no puede restaurar su contexto despues de cerrarla.
+    _sessionGeneration++;
+
+    // En la cola: si se estaba aplicando un contexto, termina antes y este
+    // borrado queda como ultima palabra.
+    await _runOrganizationMutation(() async {
+      if (preserveOrganizationPreference) {
+        _activeOrganizationResolver.clearRuntime();
+      } else {
+        await _activeOrganizationResolver.clear();
+      }
+    });
 
     return state.copyWith(
       status: AuthStatus.unauthenticated,
@@ -519,6 +823,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       infoMessage: infoMessage,
       userContextErrorMessage: '',
       isUserContextLoading: false,
+      isUserContextSyncing: false,
+      userContextSyncErrorMessage: '',
+      userContextNotice: '',
     );
   }
 
@@ -536,17 +843,37 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // se limpia memoria: la preferencia persistida se decide con el resultado.
     _activeOrganizationResolver.clearRuntime();
 
-    final result = await _loadUserContext();
+    final load = await _requestUserContext();
+
+    // Respuesta de una sesion anterior o superada por una carga posterior:
+    // no se aplica ni toca la organizacion activa ni la preferencia guardada.
+    if (!_isCurrentLoad(load)) {
+      return const _UserContextResolution(isStale: true);
+    }
+
+    final result = load.result;
 
     if (result is Success<UserContext>) {
       final userContext = result.data;
-      final organizationId = await _activeOrganizationResolver
-          .resolveForUserContext(userContext);
+      return _runOrganizationMutation(() async {
+        if (!_isCurrentLoad(load)) {
+          return const _UserContextResolution(isStale: true);
+        }
 
-      return _UserContextResolution(
-        userContext: userContext,
-        activeOrganizationId: organizationId,
-      );
+        final organizationId = await _activeOrganizationResolver
+            .resolveForUserContext(userContext);
+
+        // La sesion pudo cerrarse mientras se esperaba el almacenamiento
+        // local: su borrado espera en la cola y queda como ultima palabra.
+        if (!_isCurrentLoad(load)) {
+          return const _UserContextResolution(isStale: true);
+        }
+
+        return _UserContextResolution(
+          userContext: userContext,
+          activeOrganizationId: organizationId,
+        );
+      });
     }
 
     if (result is FailureResult<UserContext>) {
@@ -569,6 +896,38 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     return const _UserContextResolution();
   }
 
+  /// Pide `/me/context` registrando su numero de carga, la sesion en la que
+  /// empezo y el momento en que termino. La renovacion del Access Token (si hace falta) la resuelve el
+  /// cliente HTTP de forma compartida, sin cargas duplicadas.
+  Future<_UserContextLoad> _requestUserContext() async {
+    final sequence = ++_contextRequestSequence;
+    final generation = _sessionGeneration;
+    _lastContextRequestAt = DateTime.now();
+
+    final result = await _loadUserContext();
+    _lastContextRequestAt = DateTime.now();
+
+    return _UserContextLoad(
+      sequence: sequence,
+      generation: generation,
+      result: result,
+    );
+  }
+
+  /// La carga es de la sesion actual y es la ultima iniciada.
+  bool _isCurrentLoad(_UserContextLoad load) =>
+      load.generation == _sessionGeneration &&
+      load.sequence == _contextRequestSequence;
+
+  /// Ejecuta [action] despues de las secciones de organizacion anteriores.
+  Future<T> _runOrganizationMutation<T>(Future<T> Function() action) {
+    final previous = _organizationMutationTail;
+    final done = Completer<void>();
+    _organizationMutationTail = done.future;
+
+    return previous.then((_) => action()).whenComplete(done.complete);
+  }
+
   @override
   Future<void> close() async {
     await _sessionSignalsSubscription?.cancel();
@@ -583,6 +942,7 @@ class _UserContextResolution {
     this.activeOrganizationId = '',
     this.errorMessage = '',
     this.sessionLost = false,
+    this.isStale = false,
   });
 
   final UserContext? userContext;
@@ -594,4 +954,21 @@ class _UserContextResolution {
   /// resolver (0 organizaciones, varias organizaciones o error de carga).
   final String activeOrganizationId;
   final String errorMessage;
+
+  /// La respuesta llego tarde (otra sesion u otra carga posterior) y no se
+  /// aplico: quien llamo no debe emitir nada.
+  final bool isStale;
+}
+
+/// Una carga de `/me/context` con los datos para saber si sigue vigente.
+class _UserContextLoad {
+  const _UserContextLoad({
+    required this.sequence,
+    required this.generation,
+    required this.result,
+  });
+
+  final int sequence;
+  final int generation;
+  final Result<UserContext> result;
 }
