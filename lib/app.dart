@@ -31,6 +31,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late final NotificationBloc _notificationBloc;
   late final ShareIntentBloc _shareIntentBloc;
   bool _appWasInBackground = false;
+
+  /// La app dejo de estar visible (Android/iOS en segundo plano, pestana
+  /// oculta en Web). A diferencia de [_appWasInBackground] no cuenta
+  /// `inactive`: bajar la cortina de notificaciones o perder el foco de la
+  /// ventana no es salir de la app.
+  bool _appWasHidden = false;
   bool _shareComposerOpen = false;
 
   /// Ultimo contexto de sesion enviado a NotificationBloc y ShareIntentBloc
@@ -76,15 +82,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.inactive:
+        _appWasInBackground = true;
+        break;
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         _appWasInBackground = true;
+        _appWasHidden = true;
         break;
       case AppLifecycleState.resumed:
         if (_appWasInBackground) {
           _appWasInBackground = false;
           _notificationBloc.add(const NotificationAppLifecycleResumedEvent());
+        }
+        // Al volver, el contexto (organizaciones, roles, invitaciones) pudo
+        // cambiar en el backend. AuthBloc decide si corresponde pedirlo
+        // (sesion activa, sin otra carga en curso, limite por tiempo).
+        if (_appWasHidden) {
+          _appWasHidden = false;
+          _authBloc.add(
+            const AuthUserContextSyncRequested(
+              UserContextSyncTrigger.appResumed,
+            ),
+          );
         }
         break;
     }
@@ -354,6 +374,41 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 AppRoutes.home,
                 (route) => false,
               );
+            },
+          ),
+          // El rol en la organizacion activa perdio permisos (detectado al
+          // actualizar `/me/context`): las rutas abiertas pudieron cargar
+          // datos o acciones del rol anterior (por ejemplo, la administracion
+          // de miembros). Se reinicia la pila igual que al cambiar de
+          // organizacion, asi los blocs tenant se descartan.
+          BlocListener<AuthBloc, AuthState>(
+            listenWhen: (previous, current) =>
+                current.status == AuthStatus.authenticated &&
+                previous.workspaceResetVersion != current.workspaceResetVersion,
+            listener: (context, state) {
+              AppRouter.navigatorKey.currentState?.pushNamedAndRemoveUntil(
+                AppRoutes.home,
+                (route) => false,
+              );
+            },
+          ),
+          // Aviso de un cambio detectado al actualizar el contexto (acceso
+          // perdido a la organizacion activa, rol cambiado). Va despues de los
+          // listeners de navegacion para que el aviso quede sobre la pila
+          // nueva.
+          BlocListener<AuthBloc, AuthState>(
+            listenWhen: (previous, current) =>
+                previous.userContextNoticeVersion !=
+                current.userContextNoticeVersion,
+            listener: (context, state) {
+              final notice = state.userContextNotice.trim();
+              if (notice.isEmpty) {
+                return;
+              }
+
+              AppRouter.scaffoldMessengerKey.currentState
+                ?..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(notice)));
             },
           ),
           // Contexto de sesion para notificaciones y share-intent. Va despues
