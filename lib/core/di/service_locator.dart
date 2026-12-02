@@ -21,12 +21,14 @@ import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/domain/usecases/login_usecase.dart';
 import '../../features/auth/domain/usecases/logout_usecase.dart';
+import '../../features/auth/domain/usecases/register_usecase.dart';
 import '../../features/auth/domain/usecases/restore_session_usecase.dart';
 import '../../features/auth/domain/usecases/retry_pending_session_revocations.dart';
 import '../../features/auth/domain/usecases/record_logout_intent.dart';
 import '../../features/auth/data/session/auth_session_manager.dart';
 import '../../features/auth/data/session/session_revocation_queue.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/bloc/registration_bloc.dart';
 import '../../features/discussions/data/datasources/discussion_remote_data_source.dart';
 import '../../features/discussions/data/repositories/discussion_repository_impl.dart';
 import '../../features/discussions/domain/repositories/discussion_repository.dart';
@@ -343,6 +345,15 @@ Future<void> configureDependencies() async {
   );
   sl.registerLazySingleton<LoginUseCase>(
     () => LoginUseCase(sl<AuthRepository>()),
+  );
+  // Registro publico (`POST /auth/register`). No crea sesion: el bloc es
+  // factory, vive solo mientras esta abierta la pantalla de registro y no
+  // depende de la organizacion activa.
+  sl.registerLazySingleton<RegisterUseCase>(
+    () => RegisterUseCase(sl<AuthRepository>()),
+  );
+  sl.registerFactory<RegistrationBloc>(
+    () => RegistrationBloc(registerUseCase: sl<RegisterUseCase>()),
   );
   sl.registerLazySingleton<RestoreSessionUseCase>(
     () => RestoreSessionUseCase(sl<AuthRepository>()),

@@ -1,6 +1,6 @@
 # Sesiones de autenticacion en Flutter
 
-Como el cliente Flutter usa las sesiones del backend (Access Token de 15 minutos + Refresh Token rotativo). El contrato HTTP es el del backend: `teamflow_backend/docs/workspace-endpoints.md`, secciones "Auth", "Sesiones (Access Token + Refresh Token)" y "Sesiones y FCM".
+Como el cliente Flutter crea cuentas y usa las sesiones del backend (Access Token de 15 minutos + Refresh Token rotativo). El contrato HTTP es el del backend: `teamflow_backend/docs/workspace-endpoints.md`, secciones "Auth" (`POST /auth/register`), "Sesiones (Access Token + Refresh Token)", "Sesiones y FCM" y "Rate limiting de autenticacion".
 
 ## Componentes
 
@@ -8,11 +8,40 @@ Como el cliente Flutter usa las sesiones del backend (Access Token de 15 minutos
 | --- | --- | --- |
 | `CredentialStorage` | `lib/core/storage/credential_storage*.dart` | Unico punto que persiste credenciales. Implementacion por plataforma (ver "Almacenamiento"). Exclusion entre pestanas (`synchronized`) y aviso de cambios hechos por otra pestana (`externalChanges`). |
 | `AuthLocalDataSource` | `lib/features/auth/data/datasources/auth_local_data_source.dart` | Lee y guarda la sesion (una sola clave, JSON versionado) y las revocaciones pendientes. Detecta y borra la sesion del formato anterior. |
-| `AuthRemoteDataSource` | `lib/features/auth/data/datasources/auth_remote_data_source.dart` | `POST /auth/session/login`, `POST /auth/refresh`, `POST /auth/logout` (solo con `refreshToken`). |
+| `AuthRemoteDataSource` | `lib/features/auth/data/datasources/auth_remote_data_source.dart` | `POST /auth/register`, `POST /auth/session/login`, `POST /auth/refresh`, `POST /auth/logout` (solo con `refreshToken`). |
 | `AuthSessionManager` | `lib/features/auth/data/session/auth_session_manager.dart` | Duena de la sesion en memoria. Es el `AuthTokenProvider` del cliente HTTP: renovacion proactiva, reactiva y compartida. |
 | `SessionRevocationQueue` | `lib/features/auth/data/session/session_revocation_queue.dart` | Revoca en segundo plano sesiones ya cerradas localmente; persiste las que fallan y las reintenta. |
 | `HttpRestClient` | `lib/core/network/http_rest_client.dart` | Inyecta el Access Token, ante un 401 pide una renovacion y reintenta **una vez**. |
 | `AuthBloc` | `lib/features/auth/presentation/bloc/auth_bloc.dart` | Arranque, login, logout y reaccion a las senales de sesion. No ve tokens: `AuthSession` solo tiene `sessionId` y el usuario. |
+| `RegistrationBloc` | `lib/features/auth/presentation/bloc/registration_bloc.dart` | Registro de cuentas (`RegisterUseCase`). Factory, vive con la ruta `/register`. No autentica ni toca `AuthBloc`. |
+| `RegistrationRules` | `lib/features/auth/domain/validation/registration_rules.dart` | Validaciones del formulario, copiadas de `CreateUserDto` del backend. |
+
+## Registro
+
+Pantalla `RegisterPage` (ruta `/register`), abierta desde "Crear cuenta" en el login. Con una sesion activa la ruta resuelve igual que `/login` (destino posterior al login) y no ofrece registrarse.
+
+1. Formulario: nombre completo, correo, contrasena y confirmacion, con mostrar/ocultar contrasena. Los errores por campo aparecen despues del primer intento de envio.
+2. Reglas (iguales a `CreateUserDto`; el backend decide):
+   - `fullName`: obligatorio. Se envia recortado.
+   - `email`: obligatorio y con formato `algo@dominio.tld`. El backend valida con `@IsEmail()`, mas estricto, y normaliza (minusculas, sin espacios exteriores).
+   - `password`: 6 a 50 caracteres contados como `isLength` de validator.js, y el mismo patron `@Matches`: mayuscula, minuscula y un numero o un simbolo. No se recorta.
+   - Confirmacion: igual a la contrasena (solo cliente).
+3. `POST /auth/register` con `{ email, password, fullName }` (el backend rechaza propiedades extra). Ruta publica: no lleva Access Token.
+4. Respuesta 201: el usuario creado (`id`, `email`, `fullName`, `isActive`, `roles`, fechas). **No trae Access Token ni Refresh Token** y Flutter no guarda nada: ni sesion, ni contrasena, ni el usuario.
+5. Confirmacion "Cuenta creada" y vuelta al login con el email precargado (resultado de la ruta). El usuario inicia sesion con `POST /auth/session/login` como cualquier otro; desde ahi sigue el onboarding existente (`AuthGatePage`: sin organizacion -> crear organizacion o aceptar invitacion; una -> Workspace; varias -> seleccion).
+
+Envios duplicados: `RegistrationBloc` ignora envios mientras hay uno en curso o despues de crear la cuenta; el boton y los campos se deshabilitan durante la request y no se puede salir de la pantalla hasta que termine (dura como maximo el timeout de 15 s del cliente HTTP). Nunca reintenta solo.
+
+Errores:
+
+| Caso | Respuesta | UI |
+| --- | --- | --- |
+| Correo ya registrado | 400 `Email is already registered` (mensaje exacto del contrato) | Aviso con "Ir a iniciar sesion" (precarga el correo). |
+| Datos invalidos | 400 con `message` array | "El servidor rechazo los datos..." con las reglas. No se muestran los mensajes en ingles. |
+| Rate limiting (`signup`: 10/min y 30/h por IP) | 429 | "Demasiados intentos de registro desde esta red...". |
+| Error del servidor, sin conexion, timeout, respuesta ilegible | Cualquier 5xx (500 incluido: el usuario pudo guardarse antes del error), `NetworkException` o `DataParsingException` | **Resultado incierto**: "No pudimos confirmar si tu cuenta se creo...". Ofrece "Ir a iniciar sesion" para comprobarlo; si no puede entrar, el usuario reenvia a mano y, si la cuenta ya existia, el backend responde que el correo esta registrado (no se crea otra). |
+
+Logs: el registro no escribe logs. El evento `RegistrationSubmitted` lleva la contrasena solo en memoria y su `toString` no muestra campos; `RegisteredUserModel.toString` solo muestra el id.
 
 ## Login
 

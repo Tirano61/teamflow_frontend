@@ -30,6 +30,11 @@ class ValidationException extends DataException {
   const ValidationException(super.message);
 }
 
+/// `POST /auth/register` rechazo el email porque ya pertenece a una cuenta.
+class EmailAlreadyRegisteredException extends ValidationException {
+  const EmailAlreadyRegisteredException(super.message);
+}
+
 class SessionNotStartedException extends DataException {
   const SessionNotStartedException(super.message);
 }
