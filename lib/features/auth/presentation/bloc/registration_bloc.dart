@@ -85,16 +85,18 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
       );
     }
 
-    // El backend respondio con un error definitivo: la cuenta no se creo.
-    // Un 500 lo genera el propio backend al fallar el guardado; otros 5xx
-    // (502, 503, 504) pueden venir de un proxy con la request ya procesada.
-    // 401 y 403 no estan en el contrato de esta ruta publica, pero tambien
-    // son respuestas del backend.
+    // El backend rechazo la request antes de guardar nada: la cuenta no se
+    // creo. Son los 4xx (validacion, 429; 401 y 403 no estan en el contrato
+    // de esta ruta publica, pero tambien son rechazos).
+    //
+    // Ningun 5xx es definitivo: un 500 puede llegar despues de que el usuario
+    // ya se guardo, y 502/503/504 pueden venir de un proxy con la request ya
+    // procesada. Se tratan como resultado incierto.
     final isDefiniteRejection =
         failure is ValidationFailure ||
         failure is UnauthorizedFailure ||
         failure is PermissionDeniedFailure ||
-        (failure is ServerFailure && failure.statusCode <= 500);
+        (failure is ServerFailure && failure.statusCode < 500);
     if (isDefiniteRejection) {
       return state.copyWith(
         status: RegistrationStatus.rejected,
@@ -102,8 +104,8 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
       );
     }
 
-    // Red, timeout, respuesta ilegible o error inesperado. Los mensajes
-    // tecnicos del cliente HTTP no se muestran.
+    // 5xx, red, timeout, respuesta ilegible o error inesperado. Los mensajes
+    // tecnicos del cliente HTTP y del backend no se muestran.
     return state.copyWith(
       status: RegistrationStatus.outcomeUnknown,
       message: _outcomeUnknownMessage,

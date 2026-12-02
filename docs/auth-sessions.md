@@ -39,8 +39,7 @@ Errores:
 | Correo ya registrado | 400 `Email is already registered` (mensaje exacto del contrato) | Aviso con "Ir a iniciar sesion" (precarga el correo). |
 | Datos invalidos | 400 con `message` array | "El servidor rechazo los datos..." con las reglas. No se muestran los mensajes en ingles. |
 | Rate limiting (`signup`: 10/min y 30/h por IP) | 429 | "Demasiados intentos de registro desde esta red...". |
-| Error del backend | 500 | "El servidor no pudo completar el registro...". La cuenta no se creo. |
-| Sin conexion, timeout, respuesta ilegible, 502/503/504 | `NetworkException`, `DataParsingException` o 5xx de proxy | **Resultado incierto**: "No pudimos confirmar si tu cuenta se creo...". Ofrece "Ir a iniciar sesion" para comprobarlo; si no puede entrar, el usuario reenvia a mano y, si la cuenta ya existia, el backend responde que el correo esta registrado (no se crea otra). |
+| Error del servidor, sin conexion, timeout, respuesta ilegible | Cualquier 5xx (500 incluido: el usuario pudo guardarse antes del error), `NetworkException` o `DataParsingException` | **Resultado incierto**: "No pudimos confirmar si tu cuenta se creo...". Ofrece "Ir a iniciar sesion" para comprobarlo; si no puede entrar, el usuario reenvia a mano y, si la cuenta ya existia, el backend responde que el correo esta registrado (no se crea otra). |
 
 Logs: el registro no escribe logs. El evento `RegistrationSubmitted` lleva la contrasena solo en memoria y su `toString` no muestra campos; `RegisteredUserModel.toString` solo muestra el id.
 

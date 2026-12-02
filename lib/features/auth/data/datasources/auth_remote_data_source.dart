@@ -19,8 +19,8 @@ abstract class AuthRemoteDataSource {
   /// - 400 de validacion -> [ValidationException].
   /// - 429 y el resto de los estados -> [HttpStatusException] con su
   ///   `statusCode`, para que la UI distinga los fallos temporales.
-  /// - Sin conexion o timeout -> [NetworkException] (el resultado es incierto:
-  ///   la cuenta pudo haberse creado).
+  /// - 5xx, sin conexion o timeout: el resultado es incierto (la cuenta pudo
+  ///   haberse creado). La UI no afirma que no se creo.
   Future<RegisteredUserModel> register({
     required String fullName,
     required String email,
@@ -144,12 +144,14 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       );
     }
 
+    // Un 5xx no garantiza que el usuario no se haya guardado: el mensaje no
+    // lo afirma (la UI lo muestra como resultado incierto).
     if (error.statusCode >= 500) {
       return HttpStatusException(
         statusCode: error.statusCode,
         message:
-            'El servidor no pudo completar el registro. Intenta de nuevo en '
-            'unos minutos.',
+            'El servidor no pudo confirmar el registro (error '
+            '${error.statusCode}).',
       );
     }
 

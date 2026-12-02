@@ -11,12 +11,12 @@ enum RegistrationStatus {
   /// El correo ya pertenece a una cuenta.
   emailAlreadyRegistered,
 
-  /// El backend respondio y no creo la cuenta (datos invalidos, rate limiting,
-  /// error 500). Se puede corregir o reintentar.
+  /// El backend rechazo la request (4xx: datos invalidos, rate limiting) y no
+  /// creo la cuenta. Se puede corregir o reintentar.
   rejected,
 
-  /// No se sabe si la cuenta se creo: sin conexion, timeout, respuesta
-  /// ilegible o un 5xx que pudo venir de un proxy. No se reintenta solo.
+  /// No se sabe si la cuenta se creo: cualquier 5xx (incluido el 500), sin
+  /// conexion, timeout o respuesta ilegible. No se reintenta solo.
   outcomeUnknown,
 }
 
