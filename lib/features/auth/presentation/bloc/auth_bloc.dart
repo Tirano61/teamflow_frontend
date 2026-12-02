@@ -106,8 +106,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   /// respuesta de la ultima: una respuesta vieja nunca pisa a una mas nueva.
   int _contextRequestSequence = 0;
 
-  /// Inicio de la ultima carga de `/me/context` (de cualquier tipo), para
-  /// limitar las actualizaciones en segundo plano.
+  /// Ultima actividad de carga de `/me/context` (de cualquier tipo): su
+  /// inicio y, al llegar la respuesta, su fin. Limita las actualizaciones en
+  /// segundo plano; contar el fin evita repetir la carga cuando la anterior
+  /// tardo (por ejemplo, el selector que se abre despues de un login lento).
   DateTime? _lastContextRequestAt;
 
   /// Cola de las secciones que modifican la organizacion activa
@@ -569,7 +571,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         state.copyWith(
           isUserContextSyncing: false,
           // La perdida de sesion la informa su propio flujo (senal de sesion).
-          userContextSyncErrorMessage: sessionLost ? '' : failure.message,
+          userContextSyncErrorMessage: sessionLost
+              ? ''
+              : _syncFailureMessage(failure),
         ),
       );
       return;
@@ -660,6 +664,39 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
     final last = _lastContextRequestAt;
     return last == null || DateTime.now().difference(last) >= minimumInterval;
+  }
+
+  /// Mensaje breve para el aviso de actualizacion fallida.
+  ///
+  /// El detalle tecnico del cliente HTTP (URL, CORS, `Failed to fetch`) no
+  /// sirve al usuario: queda solo en el log de depuracion. Los mensajes del
+  /// resto de la app no cambian (no se toca el mapeo global de errores).
+  String _syncFailureMessage(Failure failure) {
+    if (kDebugMode) {
+      // Los mensajes de `Failure` no incluyen credenciales.
+      debugPrint(
+        '[CONTEXT] sync failed: ${failure.runtimeType}: ${failure.message}',
+      );
+    }
+
+    if (failure is NetworkFailure) {
+      return 'No hay conexion con el servidor. '
+          'Revisa tu conexion e intentalo de nuevo.';
+    }
+
+    if (failure is ServerFailure) {
+      if (failure.statusCode == 429) {
+        return 'Demasiados intentos. Espera unos instantes y vuelve a '
+            'intentarlo.';
+      }
+
+      if (failure.statusCode >= 500) {
+        return 'El servidor no esta disponible en este momento. '
+            'Intentalo de nuevo en unos instantes.';
+      }
+    }
+
+    return 'No se pudo completar la actualizacion. Intentalo de nuevo.';
   }
 
   /// Texto del aviso para un cambio detectado en segundo plano. Vacio si no
@@ -859,8 +896,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     return const _UserContextResolution();
   }
 
-  /// Pide `/me/context` registrando su numero de carga y la sesion en la que
-  /// empezo. La renovacion del Access Token (si hace falta) la resuelve el
+  /// Pide `/me/context` registrando su numero de carga, la sesion en la que
+  /// empezo y el momento en que termino. La renovacion del Access Token (si hace falta) la resuelve el
   /// cliente HTTP de forma compartida, sin cargas duplicadas.
   Future<_UserContextLoad> _requestUserContext() async {
     final sequence = ++_contextRequestSequence;
@@ -868,6 +905,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     _lastContextRequestAt = DateTime.now();
 
     final result = await _loadUserContext();
+    _lastContextRequestAt = DateTime.now();
 
     return _UserContextLoad(
       sequence: sequence,
