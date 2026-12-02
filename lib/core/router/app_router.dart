@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/work_modules/presentation/bloc/work_module_bloc.dart';
 import '../../features/work_modules/presentation/pages/modules_page.dart';
+import '../../features/auth/presentation/bloc/registration_bloc.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/branding/presentation/pages/branding_splash_page.dart';
 import '../../features/discussions/domain/entities/discussion.dart';
 import '../../features/discussions/presentation/bloc/discussion_bloc.dart';
@@ -38,6 +40,9 @@ class AppRoutes {
   static const String home = '/';
   static const String splash = '/splash';
   static const String login = '/login';
+
+  /// Registro de cuenta nueva. Se abre desde el login y vuelve a el.
+  static const String register = '/register';
   static const String workModules = '/workModules';
   static const String components = '/components';
   static const String tags = '/tags';
@@ -90,6 +95,8 @@ class AppRouter {
         );
       case AppRoutes.login:
         return _buildLoginRoute(settings);
+      case AppRoutes.register:
+        return _buildRegisterRoute(settings);
       case AppRoutes.workModules:
         return _buildProtectedRoute(
           settings: settings,
@@ -309,6 +316,27 @@ class AppRouter {
     return MaterialPageRoute<void>(
       settings: settings,
       builder: (_) => const LoginPage(),
+    );
+  }
+
+  /// Registro: solo tiene sentido sin sesion. Con sesion se resuelve como el
+  /// login (destino posterior al login), para no ofrecer crear otra cuenta
+  /// estando autenticado.
+  static Route<dynamic> _buildRegisterRoute(RouteSettings settings) {
+    if (_hasAuthenticatedSession()) {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AuthGatePage(),
+      );
+    }
+
+    // `Object?`: la pagina devuelve al login el email de la cuenta creada.
+    return MaterialPageRoute<Object?>(
+      settings: settings,
+      builder: (_) => BlocProvider<RegistrationBloc>(
+        create: (_) => sl<RegistrationBloc>(),
+        child: const RegisterPage(),
+      ),
     );
   }
 
