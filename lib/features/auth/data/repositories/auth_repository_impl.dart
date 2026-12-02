@@ -4,6 +4,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/failure_mapper.dart';
 import '../../../../core/error/result.dart';
 import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/auth_user.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
 import '../session/auth_session_manager.dart';
@@ -21,6 +22,24 @@ class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDataSource _remoteDataSource;
   final AuthSessionManager _sessionManager;
   final SessionRevocationQueue _revocationQueue;
+
+  @override
+  Future<Result<AuthUser>> register({
+    required String fullName,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final user = await _remoteDataSource.register(
+        fullName: fullName,
+        email: email,
+        password: password,
+      );
+      return Success<AuthUser>(user.toEntity());
+    } catch (error) {
+      return FailureResult<AuthUser>(mapExceptionToFailure(error));
+    }
+  }
 
   @override
   Future<Result<AuthSession>> login({

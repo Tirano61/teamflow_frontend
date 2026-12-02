@@ -10,6 +10,10 @@ class ApiEndpoints {
   // Auth (publico)
   // ---------------------------------------------------------------------------
 
+  /// Registro publico de usuarios. Crea la cuenta sin emitir credenciales:
+  /// despues hay que iniciar sesion con [authSessionLogin].
+  static const String authRegister = '/auth/register';
+
   /// Login con sesion: Access Token de 15 minutos + Refresh Token rotativo.
   static const String authSessionLogin = '/auth/session/login';
 

@@ -13,6 +13,11 @@ Failure mapExceptionToFailure(Object error) {
     return OrganizationRequiredFailure(error.message);
   }
 
+  // Subclase de ValidationException: la UI de registro la distingue.
+  if (error is EmailAlreadyRegisteredException) {
+    return EmailAlreadyRegisteredFailure(error.message);
+  }
+
   if (error is ValidationException) {
     return ValidationFailure(error.message);
   }

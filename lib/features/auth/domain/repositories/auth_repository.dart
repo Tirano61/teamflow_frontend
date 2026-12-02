@@ -1,7 +1,18 @@
 import '../../../../core/error/result.dart';
 import '../entities/auth_session.dart';
+import '../entities/auth_user.dart';
 
 abstract class AuthRepository {
+  /// Crea una cuenta (`POST /auth/register`) y devuelve el usuario creado.
+  ///
+  /// No inicia sesion ni toca la sesion actual: el backend no emite
+  /// credenciales al registrar. Para entrar hay que llamar a [login].
+  Future<Result<AuthUser>> register({
+    required String fullName,
+    required String email,
+    required String password,
+  });
+
   /// Inicia una sesion nueva (`POST /auth/session/login`).
   Future<Result<AuthSession>> login({
     required String email,

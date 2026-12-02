@@ -33,6 +33,13 @@ class ValidationFailure extends Failure {
   ]);
 }
 
+/// El email ya pertenece a una cuenta (`POST /auth/register`).
+class EmailAlreadyRegisteredFailure extends ValidationFailure {
+  const EmailAlreadyRegisteredFailure([
+    super.message = 'Ese correo ya está registrado. Inicia sesión con él.',
+  ]);
+}
+
 class SessionRequiredFailure extends Failure {
   const SessionRequiredFailure([
     super.message = 'Sesion no iniciada. Inicia sesion para continuar.',
