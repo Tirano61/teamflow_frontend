@@ -20,6 +20,11 @@ class AuthState {
     this.infoMessage = '',
     this.userContextErrorMessage = '',
     this.isUserContextLoading = false,
+    this.isUserContextSyncing = false,
+    this.userContextSyncErrorMessage = '',
+    this.userContextNotice = '',
+    this.userContextNoticeVersion = 0,
+    this.workspaceResetVersion = 0,
   });
 
   final AuthStatus status;
@@ -43,8 +48,36 @@ class AuthState {
   /// Motivo por el que no se pudo cargar `/me/context`. Vacio si no hubo error.
   final String userContextErrorMessage;
 
-  /// `true` mientras se esta recargando `/me/context` (reintento manual).
+  /// `true` mientras se esta recargando `/me/context` despues de una accion
+  /// del usuario o de un reintento tras un fallo. Durante esa recarga no hay
+  /// organizacion activa.
   final bool isUserContextLoading;
+
+  /// `true` mientras se actualiza `/me/context` en segundo plano (regreso a
+  /// la app, apertura del selector, actualizacion manual). El contexto y la
+  /// organizacion activa anteriores siguen vigentes mientras tanto.
+  final bool isUserContextSyncing;
+
+  /// Error de la ultima actualizacion en segundo plano. El contexto mostrado
+  /// es el anterior, que sigue siendo valido; vacio si no hubo error.
+  final String userContextSyncErrorMessage;
+
+  /// Aviso para el usuario sobre un cambio detectado al actualizar el
+  /// contexto (organizacion activa perdida, rol cambiado). Se muestra cada
+  /// vez que cambia [userContextNoticeVersion].
+  final String userContextNotice;
+  final int userContextNoticeVersion;
+
+  /// Cambia cuando el Workspace abierto debe descartarse aunque la
+  /// organizacion activa sea la misma (el rol perdio permisos): las rutas
+  /// tenant pudieron cargar datos o acciones de un rol mayor.
+  final int workspaceResetVersion;
+
+  /// Hay una carga de `/me/context` en curso, de cualquier tipo.
+  bool get isUserContextBusy => isUserContextLoading || isUserContextSyncing;
+
+  /// Invitaciones pendientes segun el ultimo `/me/context`.
+  int get pendingInvitationCount => userContext?.pendingInvitations.length ?? 0;
 
   bool get isAuthenticated =>
       status == AuthStatus.authenticated && session != null;
@@ -99,6 +132,11 @@ class AuthState {
     String? infoMessage,
     String? userContextErrorMessage,
     bool? isUserContextLoading,
+    bool? isUserContextSyncing,
+    String? userContextSyncErrorMessage,
+    String? userContextNotice,
+    int? userContextNoticeVersion,
+    int? workspaceResetVersion,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -110,6 +148,14 @@ class AuthState {
       userContextErrorMessage:
           userContextErrorMessage ?? this.userContextErrorMessage,
       isUserContextLoading: isUserContextLoading ?? this.isUserContextLoading,
+      isUserContextSyncing: isUserContextSyncing ?? this.isUserContextSyncing,
+      userContextSyncErrorMessage:
+          userContextSyncErrorMessage ?? this.userContextSyncErrorMessage,
+      userContextNotice: userContextNotice ?? this.userContextNotice,
+      userContextNoticeVersion:
+          userContextNoticeVersion ?? this.userContextNoticeVersion,
+      workspaceResetVersion:
+          workspaceResetVersion ?? this.workspaceResetVersion,
     );
   }
 }

@@ -57,6 +57,32 @@ class ActiveOrganizationResolver {
     return _apply(storedId);
   }
 
+  /// Conserva [activeOrganizationId] si sigue entre las organizaciones de un
+  /// `/me/context` recien cargado.
+  ///
+  /// Lo usa la actualizacion en segundo plano del contexto: si la organizacion
+  /// activa sigue siendo valida, el runtime no se toca (ni siquiera un
+  /// instante), asi las requests tenant en curso no se quedan sin
+  /// organizacion. Devuelve `null` cuando no hay organizacion activa o cuando
+  /// dejo de ser valida; en ese caso el llamador aplica
+  /// [resolveForUserContext], que es la regla de seleccion de siempre.
+  ///
+  /// Es sincronico a proposito: la comprobacion y el estado que emita el
+  /// llamador no pueden quedar separados por un `await`.
+  String? keepIfStillValid(
+    String activeOrganizationId,
+    UserContext userContext,
+  ) {
+    final current = activeOrganizationId.trim();
+    if (current.isEmpty ||
+        _organizationContext.organizationIdOrNull != current ||
+        !_belongsToUserContext(current, userContext)) {
+      return null;
+    }
+
+    return current;
+  }
+
   /// Aplica una seleccion explicita ya validada por el llamador.
   Future<String> select(String organizationId) => _apply(organizationId);
 

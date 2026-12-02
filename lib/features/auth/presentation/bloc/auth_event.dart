@@ -39,8 +39,13 @@ class AuthOrganizationCreated extends AuthEvent {
 /// Recarga de `GET /me/context` y de la organizacion activa derivada de el.
 ///
 /// Es la accion reutilizable que dispara cualquier cambio de pertenencia
-/// (crear organizacion, aceptar invitacion): la regla de 0 / 1 / varias
-/// organizaciones se resuelve una sola vez dentro de `AuthBloc`.
+/// hecho por el propio usuario (crear organizacion, aceptar invitacion,
+/// abandonar o eliminar): la regla de 0 / 1 / varias organizaciones se
+/// resuelve una sola vez dentro de `AuthBloc`. Mientras dura no hay
+/// organizacion activa y, si falla, se muestra el error de contexto: despues
+/// de abandonar o eliminar una organizacion no se puede seguir mostrando la
+/// lista vieja. Para actualizar sin interrumpir, ver
+/// [AuthUserContextSyncRequested].
 class AuthUserContextRefreshRequested extends AuthEvent {
   const AuthUserContextRefreshRequested();
 }
@@ -51,6 +56,36 @@ class AuthUserContextRefreshRequested extends AuthEvent {
 /// atiende el mismo handler para no duplicar la logica de resolucion.
 class AuthUserContextRetryRequested extends AuthUserContextRefreshRequested {
   const AuthUserContextRetryRequested();
+}
+
+/// Motivo de una actualizacion en segundo plano de `GET /me/context`.
+enum UserContextSyncTrigger {
+  /// La app volvio a primer plano (Android/iOS) o la pestana volvio a ser
+  /// visible (Web).
+  appResumed,
+
+  /// Se abrio el selector de organizaciones o el onboarding sin
+  /// organizacion.
+  selectorOpened,
+
+  /// El usuario pidio actualizar, o una accion detecto que la lista que ve
+  /// puede estar desactualizada (por ejemplo, una invitacion que ya no es
+  /// valida). No se limita por tiempo.
+  manual,
+}
+
+/// Actualiza `GET /me/context` sin interrumpir lo que el usuario esta viendo.
+///
+/// A diferencia de [AuthUserContextRefreshRequested] (recarga despues de una
+/// accion del propio usuario que cambia su pertenencia), esta actualizacion:
+/// - no deja el Workspace sin organizacion mientras espera la respuesta;
+/// - si falla, conserva el contexto anterior y solo informa el error;
+/// - se descarta si ya hay una recarga en curso y se limita por tiempo segun
+///   [trigger].
+class AuthUserContextSyncRequested extends AuthEvent {
+  const AuthUserContextSyncRequested(this.trigger);
+
+  final UserContextSyncTrigger trigger;
 }
 
 class AuthSessionRequiredDetected extends AuthEvent {
