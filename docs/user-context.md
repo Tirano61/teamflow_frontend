@@ -36,7 +36,7 @@ Un 401 lo resuelve siempre el flujo de sesion (renovacion compartida y un reinte
 
 | Disparador | Limite |
 | --- | --- |
-| La app vuelve a primer plano (Android/iOS `paused`/`hidden` -> `resumed`; Web: la pestana vuelve a ser visible) | Como minimo 30 s desde la ultima carga de cualquier tipo. `inactive` solo (cortina de notificaciones, perder el foco de la ventana) no cuenta. |
+| La app vuelve a primer plano (Android/iOS `paused`/`hidden` -> `resumed`; Web: la pestana vuelve a ser visible) | Como minimo 30 s desde la ultima carga de cualquier tipo (se cuenta su inicio y su fin, asi una carga lenta no se repite al terminar). `inactive` solo (cortina de notificaciones, perder el foco de la ventana) no cuenta. |
 | Se abre `OrganizationSelectionPage` (cualquier modo) o `NoOrganizationPage` | 5 s: el selector posterior al login aparece justo despues de cargar el contexto y no lo vuelve a pedir. |
 | `Actualizar`, `Reintentar`, invitacion invalida al aceptar | Sin limite. |
 
@@ -71,6 +71,18 @@ En todos los casos se descarta si ya hay una carga en curso. No hay polling.
 - **Organizacion activa**: seleccionar organizacion, aplicar un contexto y limpiar la organizacion al cerrar sesion pasan por una cola en `AuthBloc`, asi `OrganizationContext`, la preferencia persistida y `AuthState` no quedan apuntando a organizaciones distintas. Elegir una organizacion mientras se actualiza el contexto es seguro: la respuesta respeta la eleccion si sigue siendo valida.
 - **Renovacion del Access Token**: la resuelve `HttpRestClient` con una renovacion compartida y un unico reintento; no genera cargas adicionales de `/me/context`.
 
+## Aislamiento de peticiones entre cuentas (capa HTTP)
+
+Aplica a toda request autenticada (GET y escrituras), no solo a `/me/context`. `HttpRestClient` es el unico que usa tokens y los obtiene de `AuthSessionManager`:
+
+- La request se envia con el Access Token de la sesion vigente al iniciarla.
+- Ante un 401, `renewRejectedAccessToken` compara el `sid` del token rechazado con la sesion actual. Si es de otra sesion (logout, cambio de cuenta, sesion cerrada en otra pestana) o no hay sesion, responde `Superseded`: la request falla con sesion expirada **sin reintento ni renovacion**, sin emitir senales de sesion y sin tocar las credenciales nuevas.
+- Una renovacion iniciada en otra generacion de sesion se descarta (no se guarda ni se usa).
+- `expireSession` solo cierra la sesion si el token rechazado sigue siendo el actual: una respuesta tardia de otra sesion no cierra la nueva.
+- En Web, una pestana solo adopta credenciales rotadas por otra si son de la misma sesion (`sessionId`).
+
+Cada respuesta tardia de la cuenta anterior le llega a su llamador como error. Los flujos globales la descartan (`AuthBloc` por generacion de sesion), y los blocs tenant ya se cerraron con la pila.
+
 ## Web: varias pestanas
 
 Cada pestana tiene su propio `AuthBloc` y su propio limite de 30 s. La sesion es compartida ([auth-sessions.md](auth-sessions.md)); la preferencia de organizacion persistida tambien, pero la actualizacion en segundo plano no la relee si la organizacion activa de la pestana sigue siendo valida: elegir otra organizacion en una pestana no cambia la de las demas.
@@ -81,7 +93,7 @@ En Chrome, dos `GET /me/context` simultaneos de la misma pestana se serializan p
 
 | Situacion | Comportamiento |
 | --- | --- |
-| Red, timeout o 5xx en la actualizacion | Contexto anterior visible; aviso `No pudimos actualizar tus organizaciones` con `Reintentar` en el selector y el onboarding. En el Workspace no se interrumpe nada. |
+| Red, timeout o 5xx en la actualizacion | Contexto anterior visible; aviso `No pudimos actualizar tus organizaciones` con `Reintentar` en el selector y el onboarding, con un texto breve segun el tipo (sin conexion, servidor no disponible, demasiados intentos, otro). El detalle tecnico va solo al log de depuracion (`[CONTEXT] sync failed: ...`, sin credenciales). En el Workspace no se interrumpe nada. |
 | Red, timeout o 5xx en la recarga | Pantalla de error de contexto con `Reintentar` (comportamiento existente). |
 | 401 | Renovacion y reintento; si la sesion no se puede renovar, login con aviso. |
 | Organizacion activa perdida | Aviso y reinicio de la navegacion; ninguna ruta de esa organizacion queda abierta. |
