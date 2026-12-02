@@ -14,12 +14,13 @@ import '../../../organizations/presentation/widgets/create_organization_action.d
 import '../../domain/entities/pending_invitation.dart';
 import '../../domain/entities/user_organization.dart';
 import '../widgets/organization_role_chip.dart';
+import '../widgets/user_context_sync_status.dart';
 
 /// Contexto desde el que se abre [OrganizationSelectionPage].
 ///
-/// La lista de organizaciones y el evento de seleccion son los mismos en ambos
-/// modos; solo cambian los textos, la accion de la AppBar, el marcado de la
-/// organizacion activa y si se muestran las invitaciones pendientes.
+/// La lista de organizaciones, las invitaciones pendientes y el evento de
+/// seleccion son los mismos en ambos modos; solo cambian los textos, la accion
+/// de cerrar sesion y el marcado de la organizacion activa.
 enum OrganizationSelectionMode {
   /// Paso posterior al login: todavia no hay organizacion activa.
   postLogin,
@@ -39,6 +40,11 @@ enum OrganizationSelectionMode {
 /// seleccion. Aceptar una invitacion o crear una organizacion no eligen
 /// organizacion por el usuario: solo recargan el contexto y esta pantalla
 /// vuelve a resolverse con la lista nueva.
+///
+/// Al abrirse pide a `AuthBloc` una actualizacion de `/me/context` en segundo
+/// plano: la lista visible es la ultima valida y se reemplaza cuando llega la
+/// nueva (organizaciones, roles e invitaciones). Si falla, la lista se
+/// conserva y se ofrece reintentar.
 class OrganizationSelectionPage extends StatelessWidget {
   const OrganizationSelectionPage({
     super.key,
@@ -49,21 +55,10 @@ class OrganizationSelectionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Crear organizacion esta disponible en los dos modos, asi que el
-    // `OrganizationBloc` acompana siempre a la pantalla. Es factory: se cierra
-    // con la ruta y no deja estado de una creacion anterior.
-    //
-    // Las invitaciones pendientes, en cambio, pertenecen al onboarding: el
-    // cambio desde el Workspace no las muestra y no necesita su bloc.
-    if (mode == OrganizationSelectionMode.switchOrganization) {
-      return BlocProvider<OrganizationBloc>(
-        create: (_) => sl<OrganizationBloc>(),
-        child: const _OrganizationSelectionView(
-          mode: OrganizationSelectionMode.switchOrganization,
-        ),
-      );
-    }
-
+    // Crear organizacion y aceptar invitaciones estan disponibles en los dos
+    // modos: desde el Workspace tambien se puede sumar una organizacion. Los
+    // dos blocs son factory: se cierran con la ruta y no dejan estado de una
+    // creacion o aceptacion anterior.
     return MultiBlocProvider(
       providers: [
         BlocProvider<OrganizationBloc>(create: (_) => sl<OrganizationBloc>()),
@@ -71,19 +66,36 @@ class OrganizationSelectionPage extends StatelessWidget {
           create: (_) => sl<OrganizationInvitationBloc>(),
         ),
       ],
-      child: const _OrganizationSelectionView(
-        mode: OrganizationSelectionMode.postLogin,
-      ),
+      child: _OrganizationSelectionView(mode: mode),
     );
   }
 }
 
-class _OrganizationSelectionView extends StatelessWidget {
+class _OrganizationSelectionView extends StatefulWidget {
   const _OrganizationSelectionView({required this.mode});
 
   final OrganizationSelectionMode mode;
 
-  bool get _isSwitching => mode == OrganizationSelectionMode.switchOrganization;
+  @override
+  State<_OrganizationSelectionView> createState() =>
+      _OrganizationSelectionViewState();
+}
+
+class _OrganizationSelectionViewState
+    extends State<_OrganizationSelectionView> {
+  bool get _isSwitching =>
+      widget.mode == OrganizationSelectionMode.switchOrganization;
+
+  @override
+  void initState() {
+    super.initState();
+    // Abrir el selector pide el contexto actualizado. AuthBloc lo descarta si
+    // ya hay una carga en curso o si el contexto se acaba de cargar (por
+    // ejemplo, el selector posterior al login).
+    context.read<AuthBloc>().add(
+      const AuthUserContextSyncRequested(UserContextSyncTrigger.selectorOpened),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +124,9 @@ class _OrganizationSelectionView extends StatelessWidget {
         title: Text(
           _isSwitching && canSwitch ? 'Cambiar organizacion' : 'Organizaciones',
         ),
+        bottom: const UserContextSyncProgressBar(),
         actions: [
+          const UserContextRefreshButton(),
           if (!_isSwitching)
             IconButton(
               tooltip: 'Cerrar sesion',
@@ -140,6 +154,7 @@ class _OrganizationSelectionView extends StatelessWidget {
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.lg),
+              const UserContextSyncErrorBanner(),
               for (final organization in organizations) ...[
                 _OrganizationCard(
                   organization: organization,
@@ -154,6 +169,20 @@ class _OrganizationSelectionView extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
+              // Antes de `Crear organizacion`: en pantallas chicas una
+              // invitacion nueva queda a la vista sin desplazarse hasta el
+              // final.
+              if (pendingInvitations.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.lg),
+                PendingInvitationsSection(
+                  invitations: pendingInvitations,
+                  description: _isSwitching
+                      ? 'Al aceptar una invitacion se suma esa organizacion a '
+                            'tu lista. Tu organizacion actual no cambia.'
+                      : 'Al aceptar una invitacion se suma esa organizacion a '
+                            'tu lista.',
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               // Crear una organizacion no depende de cuantas tenga el usuario
               // ni del rol que tenga en la activa: el creador queda como OWNER
@@ -167,15 +196,6 @@ class _OrganizationSelectionView extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               const CreateOrganizationAction(),
-              if (!_isSwitching && pendingInvitations.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xl),
-                PendingInvitationsSection(
-                  invitations: pendingInvitations,
-                  description:
-                      'Al aceptar una invitacion se suma esa organizacion a '
-                      'tu lista.',
-                ),
-              ],
             ],
           ),
         ),

@@ -10,6 +10,7 @@ import '../../../organization_invitations/presentation/widgets/pending_invitatio
 import '../../../organizations/presentation/bloc/organization_bloc.dart';
 import '../../../organizations/presentation/widgets/create_organization_action.dart';
 import '../../domain/entities/pending_invitation.dart';
+import '../widgets/user_context_sync_status.dart';
 
 /// Onboarding para usuarios que todavia no pertenecen a ninguna organizacion.
 ///
@@ -21,6 +22,10 @@ import '../../domain/entities/pending_invitation.dart';
 /// La creacion no es exclusiva de esta pantalla: usa la misma
 /// [CreateOrganizationAction] que el selector de organizaciones, que es desde
 /// donde se crea una organizacion adicional.
+///
+/// Al abrirse pide `/me/context` actualizado: una invitacion creada mientras
+/// la app estaba abierta aparece sin cerrar sesion. Tambien se puede
+/// actualizar a mano desde la AppBar.
 class NoOrganizationPage extends StatelessWidget {
   const NoOrganizationPage({super.key});
 
@@ -38,8 +43,23 @@ class NoOrganizationPage extends StatelessWidget {
   }
 }
 
-class _NoOrganizationView extends StatelessWidget {
+class _NoOrganizationView extends StatefulWidget {
   const _NoOrganizationView();
+
+  @override
+  State<_NoOrganizationView> createState() => _NoOrganizationViewState();
+}
+
+class _NoOrganizationViewState extends State<_NoOrganizationView> {
+  @override
+  void initState() {
+    super.initState();
+    // AuthBloc lo descarta si el contexto se acaba de cargar (login) o si ya
+    // hay una carga en curso.
+    context.read<AuthBloc>().add(
+      const AuthUserContextSyncRequested(UserContextSyncTrigger.selectorOpened),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +72,9 @@ class _NoOrganizationView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('TeamFlow'),
+        bottom: const UserContextSyncProgressBar(),
         actions: [
+          const UserContextRefreshButton(),
           IconButton(
             tooltip: 'Cerrar sesion',
             onPressed: () {
@@ -69,6 +91,7 @@ class _NoOrganizationView extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
+              const UserContextSyncErrorBanner(),
               Icon(
                 Icons.apartment_outlined,
                 size: 40,
