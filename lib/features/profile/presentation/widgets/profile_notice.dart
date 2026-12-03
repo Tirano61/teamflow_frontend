@@ -14,6 +14,8 @@ class ProfileNotice extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.isActionBusy = false,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   final Color color;
@@ -22,12 +24,18 @@ class ProfileNotice extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// Muestra un indicador en la accion mientras corre.
+  /// Muestra un indicador en la accion mientras corre (y deshabilita la
+  /// secundaria).
   final bool isActionBusy;
+
+  /// Segunda salida opcional, a la izquierda de la principal.
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 
   @override
   Widget build(BuildContext context) {
     final action = actionLabel;
+    final secondary = secondaryActionLabel;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -54,19 +62,27 @@ class ProfileNotice extends StatelessWidget {
           ),
           if (action != null) ...[
             const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: isActionBusy
-                  ? TextButton.icon(
-                      onPressed: null,
-                      icon: const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      label: Text(action),
-                    )
-                  : TextButton(onPressed: onAction, child: Text(action)),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpacing.sm,
+              children: [
+                if (secondary != null)
+                  TextButton(
+                    onPressed: isActionBusy ? null : onSecondaryAction,
+                    child: Text(secondary),
+                  ),
+                isActionBusy
+                    ? TextButton.icon(
+                        onPressed: null,
+                        icon: const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        label: Text(action),
+                      )
+                    : TextButton(onPressed: onAction, child: Text(action)),
+              ],
             ),
           ],
         ],

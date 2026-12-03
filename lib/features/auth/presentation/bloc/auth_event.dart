@@ -14,7 +14,11 @@ class AuthLoginSubmitted extends AuthEvent {
 }
 
 class AuthLogoutRequested extends AuthEvent {
-  const AuthLogoutRequested();
+  const AuthLogoutRequested({this.infoMessage = ''});
+
+  /// Aviso opcional para el login (por ejemplo, despues de un cambio de
+  /// contrasena sin confirmar). Vacio en el logout de siempre.
+  final String infoMessage;
 }
 
 /// El usuario eligio una organizacion en `OrganizationSelectionPage`.

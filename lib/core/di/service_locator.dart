@@ -56,6 +56,7 @@ import '../../features/profile/data/datasources/profile_remote_data_source.dart'
 import '../../features/profile/data/repositories/profile_repository_impl.dart';
 import '../../features/profile/domain/repositories/profile_repository.dart';
 import '../../features/profile/domain/usecases/change_own_password.dart';
+import '../../features/profile/domain/usecases/check_session_after_password_change.dart';
 import '../../features/profile/domain/usecases/get_own_profile.dart';
 import '../../features/profile/domain/usecases/update_own_full_name.dart';
 import '../../features/profile/presentation/bloc/password_change_bloc.dart';
@@ -407,6 +408,12 @@ Future<void> configureDependencies() async {
       authRepository: sl<AuthRepository>(),
     ),
   );
+  sl.registerLazySingleton<CheckSessionAfterPasswordChange>(
+    () => CheckSessionAfterPasswordChange(
+      profileRepository: sl<ProfileRepository>(),
+      authRepository: sl<AuthRepository>(),
+    ),
+  );
   sl.registerFactory<ProfileBloc>(
     () => ProfileBloc(
       getOwnProfile: sl<GetOwnProfile>(),
@@ -416,7 +423,7 @@ Future<void> configureDependencies() async {
   sl.registerFactory<PasswordChangeBloc>(
     () => PasswordChangeBloc(
       changeOwnPassword: sl<ChangeOwnPassword>(),
-      getOwnProfile: sl<GetOwnProfile>(),
+      checkSession: sl<CheckSessionAfterPasswordChange>(),
     ),
   );
 

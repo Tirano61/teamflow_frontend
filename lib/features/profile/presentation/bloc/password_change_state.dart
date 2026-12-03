@@ -18,15 +18,18 @@ enum PasswordChangeStatus {
   conflict,
 
   /// No se sabe si la contrasena cambio (sin conexion, timeout, 5xx o
-  /// respuesta ilegible). No se reintenta solo: hay que comprobar la sesion.
+  /// respuesta ilegible), o la sesion ya tenia un cambio sin confirmar al
+  /// abrir la pantalla. No se reintenta ni se admite otro envio: el anterior
+  /// pudo seguir procesandose. Salidas: comprobar la sesion o cerrarla.
   outcomeUnknown,
 
   /// Comprobando la sesion despues de un resultado incierto.
   checkingOutcome,
 
-  /// La comprobacion encontro la sesion valida: el cambio no se aplico. Se
-  /// puede volver a intentar.
-  outcomeNotApplied,
+  /// La comprobacion respondio 200: la sesion seguia valida en ese momento.
+  /// No prueba que el cambio no se aplico (pudo seguir procesandose), asi
+  /// que el resultado sigue incierto y el formulario sigue bloqueado.
+  outcomeUnknownSessionActive,
 
   /// La sesion ya no es valida (401). La vuelta al login la resuelve el flujo
   /// de sesion de `AuthBloc`.
@@ -60,12 +63,17 @@ class PasswordChangeState {
 
   bool get isCheckingOutcome => status == PasswordChangeStatus.checkingOutcome;
 
-  /// El formulario no admite envios: hay una request en curso, el resultado
-  /// anterior hay que comprobarlo primero, o la sesion ya termino.
+  /// Resultado de un cambio anterior sin confirmar (con o sin comprobacion).
+  bool get isOutcomeUnknown =>
+      status == PasswordChangeStatus.outcomeUnknown ||
+      status == PasswordChangeStatus.checkingOutcome ||
+      status == PasswordChangeStatus.outcomeUnknownSessionActive;
+
+  /// El formulario no admite envios: hay una request en curso, un cambio
+  /// anterior sigue sin confirmar, o la sesion ya termino.
   bool get isLocked =>
       isSubmitting ||
-      isCheckingOutcome ||
-      status == PasswordChangeStatus.outcomeUnknown ||
+      isOutcomeUnknown ||
       status == PasswordChangeStatus.conflict ||
       status == PasswordChangeStatus.sessionLost ||
       status == PasswordChangeStatus.succeeded;

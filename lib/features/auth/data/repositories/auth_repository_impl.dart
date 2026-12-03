@@ -132,6 +132,10 @@ class AuthRepositoryImpl implements AuthRepository {
     _sessionManager.markPasswordChangeUnconfirmed(sessionId);
   }
 
+  @override
+  bool get hasUnconfirmedPasswordChange =>
+      _sessionManager.hasUnconfirmedPasswordChange;
+
   /// En Web otra pestana pudo dejar guardada otra sesion (este navegador
   /// guarda una sola). El login nuevo la reemplaza: se revoca para que no
   /// quede activa en el backend sin nadie que tenga su Refresh Token. En

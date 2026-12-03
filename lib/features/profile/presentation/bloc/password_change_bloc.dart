@@ -3,9 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../domain/entities/password_change_result.dart';
-import '../../domain/entities/user_profile.dart';
 import '../../domain/usecases/change_own_password.dart';
-import '../../domain/usecases/get_own_profile.dart';
+import '../../domain/usecases/check_session_after_password_change.dart';
 import '../../domain/validation/profile_rules.dart';
 import 'password_change_event.dart';
 import 'password_change_state.dart';
@@ -17,38 +16,68 @@ import 'profile_failure_messages.dart';
 /// [ChangeOwnPassword] al confirmarse el cambio (sin `POST /auth/logout`), y
 /// la vuelta al login la hace `AuthBloc` por su senal de sesion.
 ///
-/// Nunca reintenta solo. Ante un resultado incierto bloquea el formulario y
-/// ofrece comprobar la sesion: `GET /me/profile` con 200 significa que el
-/// cambio no se aplico; un 401 (la sesion se revoco) lleva al login por el
-/// flujo de sesion de siempre.
+/// Resultado incierto (timeout, sin conexion, 5xx, respuesta ilegible):
+/// - nunca reintenta y no admite otro envio mientras la sesion siga siendo
+///   la que envio el cambio, aunque se cierre y se vuelva a abrir la
+///   pantalla: el cambio anterior pudo seguir procesandose;
+/// - permite comprobar la sesion ([CheckSessionAfterPasswordChange]) las
+///   veces que haga falta. Un 200 solo dice que la sesion seguia valida en
+///   ese momento y un 401 solo que ya no lo es: ninguno dice cual contrasena
+///   quedo vigente, y los mensajes no lo afirman;
+/// - la salida segura es cerrar sesion e iniciarla de nuevo: el login es lo
+///   que muestra cual contrasena vale.
 ///
 /// Las contrasenas no se guardan en el estado ni se registran en logs.
 class PasswordChangeBloc
     extends Bloc<PasswordChangeEvent, PasswordChangeState> {
   PasswordChangeBloc({
     required ChangeOwnPassword changeOwnPassword,
-    required GetOwnProfile getOwnProfile,
+    required CheckSessionAfterPasswordChange checkSession,
   }) : _changeOwnPassword = changeOwnPassword,
-       _getOwnProfile = getOwnProfile,
-       super(const PasswordChangeState()) {
+       _checkSession = checkSession,
+       super(
+         changeOwnPassword.hasUnconfirmedChange
+             ? const PasswordChangeState(
+                 status: PasswordChangeStatus.outcomeUnknown,
+                 message: _pendingFromEarlierMessage,
+               )
+             : const PasswordChangeState(),
+       ) {
     on<PasswordChangeSubmitted>(_onSubmitted);
     on<PasswordChangeOutcomeCheckRequested>(_onOutcomeCheckRequested);
   }
 
   final ChangeOwnPassword _changeOwnPassword;
-  final GetOwnProfile _getOwnProfile;
+  final CheckSessionAfterPasswordChange _checkSession;
 
+  /// Aviso del login cuando el usuario elige cerrar sesion con un cambio sin
+  /// confirmar.
+  static const String unconfirmedLogoutNotice =
+      'Cerraste sesión sin poder confirmar el cambio de contraseña. Inicia '
+      'sesión con la contraseña nueva; si no funciona, prueba con la '
+      'anterior.';
+
+  static const String _blockedHint =
+      'Para no enviar otra solicitud mientras la anterior pudo seguir '
+      'procesándose, el formulario queda bloqueado hasta que vuelvas a '
+      'iniciar sesión.';
   static const String _outcomeUnknownMessage =
-      'No pudimos confirmar si tu contraseña cambió. No la vuelvas a enviar '
-      'todavía: primero comprueba el estado de tu sesión. Si la sesión se '
-      'cerró, el cambio se aplicó y tendrás que iniciar sesión con la '
-      'contraseña nueva.';
-  static const String _outcomeNotAppliedMessage =
-      'Tu sesión sigue activa, así que la contraseña no cambió. Puedes volver '
-      'a intentarlo. Si más tarde se te pide iniciar sesión, prueba primero '
-      'con la contraseña nueva.';
+      'No pudimos confirmar si tu contraseña cambió: la solicitud pudo no '
+      'aplicarse, aplicarse o seguir procesándose. $_blockedHint Puedes '
+      'comprobar el estado de tu sesión o cerrar sesión.';
+  static const String _pendingFromEarlierMessage =
+      'Hay un cambio de contraseña sin confirmar en esta sesión. '
+      '$_blockedHint Puedes comprobar el estado de tu sesión o cerrar sesión.';
+  static const String _sessionStillActiveMessage =
+      'Tu sesión sigue activa, pero eso no confirma si el cambio terminó: '
+      'pudo no aplicarse o seguir procesándose. $_blockedHint Puedes '
+      'comprobar de nuevo más tarde o cerrar sesión y entrar con la '
+      'contraseña nueva; si no funciona, con la anterior.';
   static const String _sessionLostMessage =
       'Tu sesión ya no es válida. Inicia sesión nuevamente.';
+  static const String _sessionLostAfterCheckMessage =
+      'Tu sesión ya no es válida. Inicia sesión con la contraseña nueva; si '
+      'no funciona, prueba con la anterior.';
   static const String _rejectedFallbackMessage =
       'No se pudo cambiar la contraseña. Revisa los datos e inténtalo de '
       'nuevo.';
@@ -150,31 +179,36 @@ class PasswordChangeBloc
     PasswordChangeOutcomeCheckRequested event,
     Emitter<PasswordChangeState> emit,
   ) async {
-    if (state.status != PasswordChangeStatus.outcomeUnknown) {
+    // Una comprobacion a la vez; se puede repetir despues de un 200 o de un
+    // error temporal.
+    if (state.status != PasswordChangeStatus.outcomeUnknown &&
+        state.status != PasswordChangeStatus.outcomeUnknownSessionActive) {
       return;
     }
 
     emit(state.copyWith(status: PasswordChangeStatus.checkingOutcome));
 
-    final result = await _getOwnProfile();
-    switch (result) {
-      case Success<UserProfile>():
+    final outcome = await _checkSession();
+    switch (outcome) {
+      case SessionCheckStillActive():
         emit(
           _result(
-            PasswordChangeStatus.outcomeNotApplied,
-            _outcomeNotAppliedMessage,
+            PasswordChangeStatus.outcomeUnknownSessionActive,
+            _sessionStillActiveMessage,
           ),
         );
-      case FailureResult<UserProfile>(:final failure):
-        if (failure is UnauthorizedFailure ||
-            failure is SessionRequiredFailure) {
-          // La sesion se revoco: lo mas probable es que el cambio se haya
-          // aplicado. El flujo de sesion ya borro las credenciales y
-          // `AuthBloc` vuelve al login con el aviso correspondiente.
-          emit(_result(PasswordChangeStatus.sessionLost, _sessionLostMessage));
-          return;
-        }
-
+      case SessionCheckSessionLost():
+        // El flujo de sesion ya borro las credenciales de esta sesion (y solo
+        // de esta) y `AuthBloc` vuelve al login con el aviso del cambio sin
+        // confirmar. Si la sesion se reemplazo por otra, esa no se toca.
+        emit(
+          _result(
+            PasswordChangeStatus.sessionLost,
+            _sessionLostAfterCheckMessage,
+          ),
+        );
+      case SessionCheckUnavailable(:final failure):
+        // Error temporal: sigue incierto y la sesion no se cierra.
         emit(
           _result(
             PasswordChangeStatus.outcomeUnknown,

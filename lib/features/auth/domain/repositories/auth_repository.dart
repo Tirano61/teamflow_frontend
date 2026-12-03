@@ -53,6 +53,10 @@ abstract class AuthRepository {
 
   /// Un cambio de contrasena enviado desde [sessionId] quedo sin respuesta
   /// confirmada. La sesion no se toca; si despues el backend la rechaza, el
-  /// aviso explica que la contrasena probablemente cambio.
+  /// aviso explica que no se pudo confirmar el cambio.
   void markPasswordChangeUnconfirmed(String sessionId);
+
+  /// La sesion actual tiene un cambio de contrasena sin confirmar. Sirve para
+  /// no ofrecer otro envio mientras el anterior pudo seguir procesandose.
+  bool get hasUnconfirmedPasswordChange;
 }

@@ -12,8 +12,9 @@ import '../repositories/profile_repository.dart';
 ///   `POST /auth/logout` ni revocacion pendiente, y `AuthBloc` vuelve al
 ///   login. No se intenta renovar ni emitir tokens.
 /// - Resultado incierto ([isOutcomeUncertain]): no se toca la sesion ni se
-///   reintenta. Se marca la sesion para que, si el backend ya la revoco, el
-///   aviso de sesion vencida explique que la contrasena probablemente cambio.
+///   reintenta. Se marca la sesion: mientras siga marcada no se ofrece otro
+///   envio ([hasUnconfirmedChange]) y, si el backend la rechaza despues, el
+///   aviso de sesion vencida dice que no se pudo confirmar el cambio.
 /// - Cualquier otro error: el backend no cambio nada (o la sesion ya no era
 ///   valida y la cerro el flujo de sesion de siempre).
 ///
@@ -28,6 +29,11 @@ class ChangeOwnPassword {
 
   final ProfileRepository _profileRepository;
   final AuthRepository _authRepository;
+
+  /// La sesion actual envio un cambio cuyo resultado no se pudo confirmar.
+  /// El anterior pudo seguir procesandose en el backend: no se envia otro
+  /// hasta iniciar una sesion nueva.
+  bool get hasUnconfirmedChange => _authRepository.hasUnconfirmedPasswordChange;
 
   Future<Result<PasswordChangeResult>> call({
     required String currentPassword,

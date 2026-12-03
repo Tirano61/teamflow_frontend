@@ -61,11 +61,13 @@ class AuthSessionManager implements AuthTokenProvider {
       'Inicia sesión con la contraseña nueva.';
 
   /// La sesion se perdio despues de un cambio de contrasena cuyo resultado
-  /// no se pudo confirmar (timeout, sin conexion, 5xx): lo mas probable es
-  /// que el cambio se haya aplicado y el backend revocara la sesion.
-  static const String passwordChangeProbablyAppliedMessage =
-      'Tu sesión se cerró: probablemente tu contraseña cambió. Inicia sesión '
-      'con la contraseña nueva; si no funciona, prueba con la anterior.';
+  /// no se pudo confirmar (timeout, sin conexion, 5xx). Un 401 solo prueba
+  /// que la sesion ya no vale (el cambio, otro cambio, un logout global...):
+  /// el aviso no afirma cual contrasena quedo vigente.
+  static const String passwordChangeUnconfirmedMessage =
+      'Tu sesión ya no es válida y no pudimos confirmar si tu contraseña '
+      'cambió. Inicia sesión con la contraseña nueva; si no funciona, prueba '
+      'con la anterior.';
 
   final AuthLocalDataSource _localDataSource;
   final AuthRemoteDataSource Function() _remoteDataSource;
@@ -204,18 +206,26 @@ class AuthSessionManager implements AuthTokenProvider {
   /// confirmada. No cambia la sesion: si el cambio no se aplico, sigue
   /// sirviendo. Si el backend la revoco, la siguiente request lo detecta por
   /// el flujo normal (401 y refresh rechazado) y el aviso de sesion vencida
-  /// lo explica con [passwordChangeProbablyAppliedMessage].
+  /// lo explica con [passwordChangeUnconfirmedMessage].
   void markPasswordChangeUnconfirmed(String sessionId) {
     if (_session?.sessionId == sessionId) {
       _unconfirmedPasswordChangeSessionId = sessionId;
     }
   }
 
+  /// La sesion actual envio un cambio de contrasena que sigue sin confirmar.
+  /// Dura lo que dura la sesion en memoria: iniciar otra la descarta.
+  bool get hasUnconfirmedPasswordChange {
+    final session = _session;
+    return session != null &&
+        session.sessionId == _unconfirmedPasswordChangeSessionId;
+  }
+
   /// Mensaje al perder [sessionId] por un rechazo del backend.
   String _sessionLostMessage(String sessionId) {
     if (_unconfirmedPasswordChangeSessionId == sessionId) {
       _unconfirmedPasswordChangeSessionId = null;
-      return passwordChangeProbablyAppliedMessage;
+      return passwordChangeUnconfirmedMessage;
     }
 
     return sessionExpiredMessage;

@@ -340,7 +340,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       }
 
       await _logoutUseCase();
-      emit(await _unauthenticatedState());
+      emit(await _unauthenticatedState(infoMessage: event.infoMessage));
     } finally {
       _isLoggingOut = false;
     }

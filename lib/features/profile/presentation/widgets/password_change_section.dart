@@ -71,7 +71,7 @@ class _PasswordChangeSectionState extends State<PasswordChangeSection> {
           case PasswordChangeStatus.rateLimited:
           case PasswordChangeStatus.outcomeUnknown:
           case PasswordChangeStatus.checkingOutcome:
-          case PasswordChangeStatus.outcomeNotApplied:
+          case PasswordChangeStatus.outcomeUnknownSessionActive:
             break;
         }
       },
@@ -212,23 +212,32 @@ class _PasswordChangeSectionState extends State<PasswordChangeSection> {
         );
       case PasswordChangeStatus.outcomeUnknown:
       case PasswordChangeStatus.checkingOutcome:
+      case PasswordChangeStatus.outcomeUnknownSessionActive:
+        // Dos salidas, ninguna envia otro cambio: comprobar la sesion (se
+        // puede repetir) o cerrarla con el logout de siempre, que la revoca
+        // si todavia estaba vigente. El login posterior muestra cual
+        // contrasena vale.
+        final checkedOnce =
+            state.status == PasswordChangeStatus.outcomeUnknownSessionActive;
         notice = ProfileNotice(
           color: AppColors.warning,
           icon: Icons.help_outline,
           message: state.message,
           actionLabel: state.isCheckingOutcome
               ? 'Comprobando sesión...'
+              : checkedOnce
+              ? 'Comprobar de nuevo'
               : 'Comprobar sesión',
           isActionBusy: state.isCheckingOutcome,
           onAction: () => context.read<PasswordChangeBloc>().add(
             const PasswordChangeOutcomeCheckRequested(),
           ),
-        );
-      case PasswordChangeStatus.outcomeNotApplied:
-        notice = ProfileNotice(
-          color: AppColors.info,
-          icon: Icons.info_outline,
-          message: state.message,
+          secondaryActionLabel: 'Cerrar sesión',
+          onSecondaryAction: () => context.read<AuthBloc>().add(
+            const AuthLogoutRequested(
+              infoMessage: PasswordChangeBloc.unconfirmedLogoutNotice,
+            ),
+          ),
         );
       case PasswordChangeStatus.sessionLost:
         notice = ProfileNotice(
