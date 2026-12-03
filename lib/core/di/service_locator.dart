@@ -52,6 +52,14 @@ import '../../features/discussion_messages/domain/usecases/get_discussion_messag
 import '../../features/discussion_messages/domain/usecases/upload_discussion_message_attachment.dart';
 import '../../features/discussion_messages/domain/usecases/update_discussion_message.dart';
 import '../../features/discussion_messages/presentation/bloc/discussion_message_bloc.dart';
+import '../../features/profile/data/datasources/profile_remote_data_source.dart';
+import '../../features/profile/data/repositories/profile_repository_impl.dart';
+import '../../features/profile/domain/repositories/profile_repository.dart';
+import '../../features/profile/domain/usecases/change_own_password.dart';
+import '../../features/profile/domain/usecases/get_own_profile.dart';
+import '../../features/profile/domain/usecases/update_own_full_name.dart';
+import '../../features/profile/presentation/bloc/password_change_bloc.dart';
+import '../../features/profile/presentation/bloc/profile_bloc.dart';
 import '../../features/components/data/datasources/component_remote_data_source.dart';
 import '../../features/components/data/repositories/component_repository_impl.dart';
 import '../../features/components/domain/repositories/component_repository.dart';
@@ -373,6 +381,42 @@ Future<void> configureDependencies() async {
       activeOrganizationResolver: sl<ActiveOrganizationResolver>(),
       unregisterDevice: sl<UnregisterDevice>(),
       revokeDeviceToken: sl<RevokeDeviceToken>(),
+    ),
+  );
+
+  // Perfil propio (`/me/profile`, `/me/password`). Global: no depende de la
+  // organizacion activa. Los blocs son factories con alcance de la ruta del
+  // perfil. El cambio de contrasena cierra la sesion local a traves de
+  // `AuthRepository` (sin `POST /auth/logout`).
+  sl.registerLazySingleton<ProfileRemoteDataSource>(
+    () => ProfileRemoteDataSourceImpl(restClient: sl<RestClient>()),
+  );
+  sl.registerLazySingleton<ProfileRepository>(
+    () =>
+        ProfileRepositoryImpl(remoteDataSource: sl<ProfileRemoteDataSource>()),
+  );
+  sl.registerLazySingleton<GetOwnProfile>(
+    () => GetOwnProfile(sl<ProfileRepository>()),
+  );
+  sl.registerLazySingleton<UpdateOwnFullName>(
+    () => UpdateOwnFullName(sl<ProfileRepository>()),
+  );
+  sl.registerLazySingleton<ChangeOwnPassword>(
+    () => ChangeOwnPassword(
+      profileRepository: sl<ProfileRepository>(),
+      authRepository: sl<AuthRepository>(),
+    ),
+  );
+  sl.registerFactory<ProfileBloc>(
+    () => ProfileBloc(
+      getOwnProfile: sl<GetOwnProfile>(),
+      updateOwnFullName: sl<UpdateOwnFullName>(),
+    ),
+  );
+  sl.registerFactory<PasswordChangeBloc>(
+    () => PasswordChangeBloc(
+      changeOwnPassword: sl<ChangeOwnPassword>(),
+      getOwnProfile: sl<GetOwnProfile>(),
     ),
   );
 
