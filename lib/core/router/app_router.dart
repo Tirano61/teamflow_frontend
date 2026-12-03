@@ -23,6 +23,10 @@ import '../../features/organization_invitations/presentation/pages/invite_member
 import '../../features/organization_invitations/presentation/pages/organization_invitations_page.dart';
 import '../../features/organizations/presentation/bloc/organization_deletion_bloc.dart';
 import '../../features/organizations/presentation/pages/organization_settings_page.dart';
+import '../../features/profile/presentation/bloc/password_change_bloc.dart';
+import '../../features/profile/presentation/bloc/profile_bloc.dart';
+import '../../features/profile/presentation/bloc/profile_event.dart';
+import '../../features/profile/presentation/pages/profile_page.dart';
 import '../../features/share_intent/presentation/pages/share_intent_compose_page.dart';
 import '../../features/share_intent/presentation/pages/share_intent_route_args.dart';
 import '../../features/tags/presentation/bloc/tag_bloc.dart';
@@ -69,6 +73,10 @@ class AppRoutes {
       '/organizations/members/manage';
   static const String organizationInvite = '/organizations/invite';
   static const String organizationInvitations = '/organizations/invitations';
+
+  /// `Mi perfil`: datos propios, nombre y contrasena. Es global (no depende
+  /// de la organizacion activa).
+  static const String profile = '/profile';
 }
 
 class AppRouter {
@@ -273,6 +281,27 @@ class AppRouter {
           settings: settings,
           builder: (_) => const OrganizationSelectionPage(
             mode: OrganizationSelectionMode.switchOrganization,
+          ),
+        );
+      case AppRoutes.profile:
+        // Global: no espera una organizacion activa (un usuario sin
+        // organizaciones tambien administra su cuenta) y no crea blocs
+        // tenant. Los blocs del perfil viven lo que dura la ruta; al cerrar
+        // la sesion la pila se reinicia y se descartan.
+        return _buildProtectedRoute(
+          settings: settings,
+          waitForWorkspace: false,
+          builder: (_) => MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileBloc>(
+                create: (_) =>
+                    sl<ProfileBloc>()..add(const ProfileLoadRequested()),
+              ),
+              BlocProvider<PasswordChangeBloc>(
+                create: (_) => sl<PasswordChangeBloc>(),
+              ),
+            ],
+            child: const ProfilePage(),
           ),
         );
       case AppRoutes.home:
