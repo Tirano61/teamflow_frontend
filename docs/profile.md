@@ -70,16 +70,29 @@ Un solo envio a la vez. Mientras viaja la request no se puede salir de la pantal
 
 ### Resultado incierto
 
-Con un timeout, sin conexion, un 5xx (un proxy puede responder 502/504 con el cambio ya aplicado) o una respuesta ilegible, la app **no sabe** si la contrasena cambio:
+Con un timeout, sin conexion, un 5xx (un proxy puede responder 502/504 con el cambio ya aplicado) o una respuesta ilegible, la app **no sabe** si la contrasena cambio: la solicitud pudo no aplicarse, aplicarse o seguir procesandose en el backend.
 
-1. No reintenta y bloquea el formulario. Muestra "No pudimos confirmar si tu contrasena cambio..." con `Comprobar sesion`.
-2. `Comprobar sesion` pide `GET /me/profile` (el procedimiento que documenta el backend):
-   - 200: la sesion sigue, asi que el cambio no se aplico. Se vuelve a habilitar el formulario.
-   - 401: la sesion se revoco, normalmente porque el cambio se aplico. El flujo de sesion borra las credenciales y lleva al login.
-   - Otro error: sigue incierto, se puede volver a comprobar.
-3. La sesion queda marcada en memoria (`AuthSessionManager`, nunca contrasenas). Si despues el backend la rechaza (en la comprobacion o en cualquier request posterior), el aviso del login dice "Tu sesion se cerro: probablemente tu contrasena cambio. Inicia sesion con la contrasena nueva; si no funciona, prueba con la anterior." en lugar del aviso generico de sesion vencida.
+1. No reintenta. Muestra "No pudimos confirmar si tu contrasena cambio: la solicitud pudo no aplicarse, aplicarse o seguir procesandose..." con dos salidas: `Comprobar sesion` y `Cerrar sesion`.
+2. **El formulario queda bloqueado** mientras la sesion actual sea la que envio el cambio, tambien si se sale y se vuelve a abrir `Mi perfil` ("Hay un cambio de contrasena sin confirmar en esta sesion..."). Asi nunca sale una segunda solicitud mientras la primera pudo seguir en curso. Se desbloquea solo con una sesion nueva (cerrar sesion e iniciarla, u otro login). La marca vive en memoria en `AuthSessionManager` (nunca contrasenas) y una recarga de Flutter Web la descarta.
+3. `Comprobar sesion` (`CheckSessionAfterPasswordChange`, `GET /me/profile`, el procedimiento que documenta el backend) se puede repetir:
 
-Limitacion conocida: si la comprobacion llega al backend **antes** de que confirme un cambio lento, responde 200 y la app dice que no cambio; el cambio se aplica despues y la siguiente request lleva al login con el aviso de arriba. Por eso el mensaje de "no cambio" sugiere probar primero la contrasena nueva si se pide iniciar sesion.
+| Resultado | Que significa | Que hace la app |
+| --- | --- | --- |
+| 200 | La sesion era valida **en ese momento**. No prueba que el cambio no se aplico: pudo seguir procesandose y aplicarse despues. | "Tu sesion sigue activa, pero eso no confirma si el cambio termino: pudo no aplicarse o seguir procesandose..." El formulario sigue bloqueado; ofrece `Comprobar de nuevo` y `Cerrar sesion`. |
+| 401 | La sesion ya no es valida. No prueba que el cambio se aplico (pudo revocarse por otro motivo: otro cambio, un logout global, un administrador). | La limpieza local existente (refresh rechazado) borra solo las credenciales de esta sesion y vuelve al login con "Tu sesion ya no es valida y no pudimos confirmar si tu contrasena cambio. Inicia sesion con la contrasena nueva; si no funciona, prueba con la anterior." |
+| Sin conexion, timeout, 5xx | No se pudo comprobar. | "No se pudo comprobar el estado de tu sesion..." Sigue incierto; la sesion no se cierra. |
+| La sesion cambio mientras viajaba la comprobacion (logout u otra cuenta en otra pestana) | La respuesta no es de la sesion que envio el cambio. | Se trata como sesion perdida, nunca como "sigue activa". La sesion nueva no se toca. |
+
+4. `Cerrar sesion` es el logout de siempre (revoca la sesion en el backend si seguia vigente; si ya estaba revocada responde 201 y no queda pendiente) y lleva al login con "Cerraste sesion sin poder confirmar el cambio de contrasena. Inicia sesion con la contrasena nueva; si no funciona, prueba con la anterior." **El login es lo que muestra cual contrasena quedo vigente**: el backend no deja una sesion activa con una contrasena reemplazada (ver "Concurrencia" de `POST /me/password`).
+
+Si la sesion se pierde despues por cualquier request (no solo la comprobacion), el aviso del login es el mismo de la fila 401.
+
+### Limites de la comprobacion
+
+- La API no ofrece una forma de saber si un `POST /me/password` sigue en curso o termino. `GET /me/profile` solo informa el estado de la sesion en el instante en que el backend lo atiende.
+- Un 200 puede llegar antes de que el backend procese un cambio lento; el cambio se aplica despues y la siguiente request recibe 401 (probado: comprobacion con 200 a los 18 s, cambio aplicado a los 40 s, segunda comprobacion con 401).
+- Un 401 tambien aparece si la sesion se revoco por otro motivo, por eso el aviso sugiere ambas contrasenas.
+- Por eso la app no saca conclusiones: bloquea nuevos envios y ofrece cerrar sesion como salida segura.
 
 ## Otros dispositivos y pestanas
 
@@ -92,11 +105,14 @@ Limitacion conocida: si la comprobacion llega al backend **antes** de que confir
 
 Contra un backend aislado (`main` con el Prompt 47, PostgreSQL embebido, sin FCM ni email) detras de un proxy de inyeccion de fallos, con Flutter Web en `localhost:8080`. Sin Neon, sin cuentas reales y sin las tablets.
 
-Verificado: perfil con y sin organizacion; nombre valido (recortado, un solo `PATCH` ante doble clic), invalido y sin cambios; organizacion activa conservada al editar el nombre; contrasena actual incorrecta (400 real); nueva invalida y confirmacion distinta (validacion local, sin request); 429 real (cupo por usuario) y 429 con `Retry-After` legible; 500 sin aplicar y comprobacion con 200; timeout con el cambio aplicado y respuesta tardia, comprobacion con 401 y login con el aviso especifico; cambio exitoso con una segunda pestana y una segunda sesion por API (revocadas, refresh 401); sin `POST /auth/logout`, sin refresh ni otras requests despues del 200; `localStorage` sin sesion, sin revocaciones pendientes y sin organizacion persistida; login con la contrasena anterior rechazado y con la nueva aceptado; 200 tardio despues de iniciar sesion con otra cuenta en otra pestana (la sesion nueva se conserva); timeout al cargar el perfil y reintento; ninguna contrasena en logs del backend, del proxy, de `flutter run` ni de la consola.
+Verificado: perfil con y sin organizacion; nombre valido (recortado, un solo `PATCH` ante doble clic), invalido y sin cambios; organizacion activa conservada al editar el nombre; contrasena actual incorrecta (400 real); nueva invalida y confirmacion distinta (validacion local, sin request); 429 real (cupo por usuario) y 429 con `Retry-After` legible; cambio exitoso con una segunda pestana y una segunda sesion por API (revocadas, refresh 401); sin `POST /auth/logout`, sin refresh ni otras requests despues del 200; `localStorage` sin sesion, sin revocaciones pendientes y sin organizacion persistida; login con la contrasena anterior rechazado y con la nueva aceptado; 200 tardio despues de iniciar sesion con otra cuenta en otra pestana (la sesion nueva se conserva); timeout al cargar el perfil y reintento; ninguna contrasena en logs del backend, del proxy, de `flutter run` ni de la consola.
 
 No verificado en dispositivo: Android/iOS con un cambio real (las tablets usan cuentas reales). FCM solo existe en Android: alli el backend borra los dispositivos de las sesiones revocadas y `NotificationBloc` descarta su estado al salir de la sesion; en Web e iOS FCM es un no-op.
+
+Ajuste del resultado incierto (mismo entorno, 03/12/2026): cambio exitoso con un solo `POST` ante doble clic y sin requests posteriores; timeout con el backend procesando despues (proxy que reenvia a los 40 s): comprobacion con 200 antes de que termine (mensaje sin conclusiones, formulario bloqueado, tambien al reabrir la pantalla), cambio aplicado despues y segunda comprobacion con 401 (login con el aviso neutro; la contrasena nueva quedo vigente); timeout con el cambio ya aplicado (401 directo); 500 con el cambio aplicado (401); sin conexion (proxy detenido): envio y comprobacion fallidos sin cerrar la sesion; `Cerrar sesion` con el aviso, login con la contrasena nueva rechazado y con la anterior aceptado, formulario desbloqueado en la sesion nueva; cambio de cuenta en otra pestana durante una comprobacion retenida 8 s: la respuesta tardia no afirma nada ni toca la sesion nueva, que sobrevive a una recarga; un solo `POST /me/password` por intento en todos los casos; ninguna contrasena en logs.
 
 ## Limitaciones
 
 - En Web el navegador no expone `Retry-After` porque el backend no lo incluye en `exposedHeaders` de CORS: el 429 muestra una espera generica y no bloquea los envios por tiempo. En Android/iOS si se lee.
 - En el camino incierto, si la comprobacion encuentra la sesion revocada, el flujo existente de "refresh rechazado" envia un `POST /auth/logout` con ese Refresh Token (el backend responde 201 y no queda pendiente). En el camino confirmado (200) no se envia.
+- El bloqueo por un cambio sin confirmar es por sesion y en memoria: una recarga de Flutter Web (o reiniciar la app) lo descarta. La sesion sigue siendo la misma, asi que en ese caso un segundo envio es posible; si el primero ya se aplico, el backend responde 401 (la sesion esta revocada) y nunca quedan dos contrasenas vigentes.
