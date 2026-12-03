@@ -58,6 +58,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthSessionRequiredDetected>(_onSessionRequiredDetected);
     on<AuthSessionExpiredDetected>(_onSessionExpiredDetected);
     on<AuthSessionEndedElsewhereDetected>(_onSessionEndedElsewhereDetected);
+    on<AuthPasswordChangedDetected>(_onPasswordChangedDetected);
 
     _sessionSignalsSubscription = _authTokenProvider.sessionSignals.listen((
       signal,
@@ -69,6 +70,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           add(AuthSessionExpiredDetected(signal.message));
         case AuthSessionSignalType.sessionEndedElsewhere:
           add(AuthSessionEndedElsewhereDetected(signal.message));
+        case AuthSessionSignalType.passwordChanged:
+          add(AuthPasswordChangedDetected(signal.message));
       }
     });
 
@@ -778,6 +781,26 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         preserveOrganizationPreference: true,
       ),
     );
+  }
+
+  /// Cambio de contrasena confirmado por el backend desde esta sesion.
+  ///
+  /// Igual que una sesion vencida: el gestor de sesion ya borro las
+  /// credenciales de esta sesion (sin revocacion pendiente) y aca se limpia
+  /// el contexto del usuario y la organizacion activa, tambien la persistida,
+  /// como en un logout. Al salir de `authenticated`, NotificationBloc descarta
+  /// su estado del usuario; los dispositivos FCM de las sesiones revocadas ya
+  /// los borro el backend en la misma transaccion. Cualquier `/me/context` en
+  /// curso queda descartado por la generacion.
+  Future<void> _onPasswordChangedDetected(
+    AuthPasswordChangedDetected event,
+    Emitter<AuthState> emit,
+  ) async {
+    if (_ignoresSessionSignals) {
+      return;
+    }
+
+    emit(await _unauthenticatedState(infoMessage: event.message));
   }
 
   /// Una senal de sesion solo cierra una sesion ya establecida. Durante un

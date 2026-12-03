@@ -33,6 +33,14 @@ class ApiEndpoints {
 
   static const String meContext = '$me/context';
 
+  /// Perfil propio: `GET /me/profile` (consulta) y `PATCH /me/profile`
+  /// (solo `fullName`). La identidad sale del Access Token.
+  static const String meProfile = '$me/profile';
+
+  /// `POST /me/password`: cambio de la contrasena propia. Revoca todas las
+  /// sesiones del usuario, incluida la actual, y no emite credenciales.
+  static const String mePassword = '$me/password';
+
   static const String globalWorkspace = '/workspace';
 
   static const String devices = '$globalWorkspace/devices';

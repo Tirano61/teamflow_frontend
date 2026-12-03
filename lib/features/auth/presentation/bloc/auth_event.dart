@@ -107,3 +107,13 @@ class AuthSessionEndedElsewhereDetected extends AuthEvent {
 
   final String message;
 }
+
+/// El backend confirmo el cambio de contrasena hecho desde esta sesion y
+/// revoco todas las sesiones del usuario. Las credenciales locales ya se
+/// borraron (sin `POST /auth/logout`): solo queda salir del estado
+/// autenticado y volver al login.
+class AuthPasswordChangedDetected extends AuthEvent {
+  const AuthPasswordChangedDetected(this.message);
+
+  final String message;
+}

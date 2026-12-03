@@ -53,7 +53,7 @@ class RegistrationRules {
       return 'Ingresa una contraseña.';
     }
 
-    final length = _validatorLength(password);
+    final length = validatorLength(password);
     if (length < passwordMinLength || length > passwordMaxLength) {
       return 'Debe tener entre $passwordMinLength y $passwordMaxLength '
           'caracteres.';
@@ -98,7 +98,7 @@ class RegistrationRules {
   /// Longitud como la cuenta `@MinLength`/`@MaxLength` (validator.js
   /// `isLength`): puntos de codigo, sin contar los selectores de variacion
   /// U+FE0E / U+FE0F.
-  static int _validatorLength(String value) {
+  static int validatorLength(String value) {
     return value.runes.where((rune) => rune != 0xFE0E && rune != 0xFE0F).length;
   }
 }

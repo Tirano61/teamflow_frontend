@@ -119,6 +119,19 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> retryPendingSessionRevocations() => _revocationQueue.flush();
 
+  @override
+  String? get currentSessionId => _sessionManager.currentSession?.sessionId;
+
+  @override
+  Future<void> endSessionRevokedByPasswordChange(String sessionId) async {
+    await _sessionManager.endSessionRevokedByPasswordChange(sessionId);
+  }
+
+  @override
+  void markPasswordChangeUnconfirmed(String sessionId) {
+    _sessionManager.markPasswordChangeUnconfirmed(sessionId);
+  }
+
   /// En Web otra pestana pudo dejar guardada otra sesion (este navegador
   /// guarda una sola). El login nuevo la reemplaza: se revoca para que no
   /// quede activa en el backend sin nadie que tenga su Refresh Token. En

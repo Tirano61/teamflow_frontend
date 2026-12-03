@@ -47,7 +47,11 @@ Failure mapExceptionToFailure(Object error) {
       return PermissionDeniedFailure(error.message);
     }
 
-    return ServerFailure(statusCode: error.statusCode, message: error.message);
+    return ServerFailure(
+      statusCode: error.statusCode,
+      message: error.message,
+      retryAfter: error.retryAfter,
+    );
   }
 
   if (error is DataParsingException) {

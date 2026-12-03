@@ -263,10 +263,24 @@ class HttpRestClient implements RestClient {
         statusCode: response.statusCode,
         message: _resolveErrorMessage(decoded, response.statusCode),
         body: response.body,
+        retryAfter: response.statusCode == 429
+            ? _parseRetryAfter(response.headers['retry-after'])
+            : null,
       );
     }
 
     return RestResponse<T>(data: decoded as T, statusCode: response.statusCode);
+  }
+
+  /// `Retry-After` en segundos, el formato que usa el backend. Una fecha HTTP
+  /// o un valor ilegible se ignoran.
+  Duration? _parseRetryAfter(String? value) {
+    final seconds = int.tryParse(value?.trim() ?? '');
+    if (seconds == null || seconds < 0) {
+      return null;
+    }
+
+    return Duration(seconds: seconds);
   }
 
   Uri _buildUri(String path, QueryParams? queryParameters) {
