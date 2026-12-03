@@ -15,6 +15,7 @@ Como el cliente Flutter crea cuentas y usa las sesiones del backend (Access Toke
 | `AuthBloc` | `lib/features/auth/presentation/bloc/auth_bloc.dart` | Arranque, login, logout y reaccion a las senales de sesion. No ve tokens: `AuthSession` solo tiene `sessionId` y el usuario. |
 | `RegistrationBloc` | `lib/features/auth/presentation/bloc/registration_bloc.dart` | Registro de cuentas (`RegisterUseCase`). Factory, vive con la ruta `/register`. No autentica ni toca `AuthBloc`. |
 | `RegistrationRules` | `lib/features/auth/domain/validation/registration_rules.dart` | Validaciones del formulario, copiadas de `CreateUserDto` del backend. |
+| `ChangeOwnPassword` | `lib/features/profile/domain/usecases/change_own_password.dart` | Cambio de la contrasena propia (`POST /me/password`). Al confirmarse cierra la sesion local con `AuthRepository.endSessionRevokedByPasswordChange`. Ver `docs/profile.md`. |
 
 ## Registro
 
@@ -132,6 +133,21 @@ Cada renovacion valida se persiste antes de usarse (el Refresh Token anterior ya
 - Cada sesion tiene su propia entrada. Una entrada se quita solo si sigue igual (misma sesion y mismo Refresh Token): si se volvio a encolar con un token mas nuevo, se conserva.
 
 **Cambio de cuenta**: el usuario nuevo nunca usa credenciales del anterior. La revocacion pendiente del anterior solo sirve para revocar, y las requests rezagadas del anterior no renuevan ni cierran la sesion nueva.
+
+## Cambio de contrasena
+
+`POST /me/password` revoca en el backend **todas** las sesiones del usuario, incluida la actual, y borra sus dispositivos FCM. No emite credenciales. La pantalla y los errores del formulario estan en `docs/profile.md`; aca, lo que pasa con la sesion.
+
+**200 (cambio confirmado)**: `ChangeOwnPassword` llama a `AuthSessionManager.endSessionRevokedByPasswordChange(sessionId)` con la sesion que envio la request.
+
+1. Si esa sesion sigue siendo la actual, se cierra localmente igual que en `endSession`: memoria, almacenamiento (`clearSessionIfCurrent`) y renovaciones en curso descartadas por la generacion.
+2. **No** se encola revocacion ni se llama a `POST /auth/logout`: la sesion ya esta revocada y el logout solo podria fallar o dejar una revocacion pendiente inutil. Tampoco se llama a `DELETE /workspace/devices` (el backend ya borro los dispositivos) ni se intenta renovar.
+3. Se emite la senal `passwordChanged`. `AuthBloc` (`AuthPasswordChangedDetected`) sale de `authenticated` como en una sesion vencida: limpia el contexto del usuario y la organizacion activa, tambien la persistida, y vuelve al login con "Tu contrasena se cambio y se cerraron todas tus sesiones. Inicia sesion con la contrasena nueva." `NotificationBloc` descarta su estado del usuario al salir de la sesion.
+4. Si mientras viajaba la request se cerro la sesion o se inicio otra (otra cuenta, otra pestana), no se toca nada: las credenciales actuales no son las revocadas.
+
+Las demas sesiones (otros dispositivos, otras pestanas con otra sesion) reciben 401 en su siguiente request, el refresh falla y vuelven al login por el flujo normal. Una pestana Web con la **misma** sesion vuelve al login por el evento `storage` ("La sesion se cerro o cambio en otra pestana").
+
+**Resultado incierto** (timeout, sin conexion, 5xx, respuesta ilegible): la sesion no se toca y no se reintenta. `AuthSessionManager.markPasswordChangeUnconfirmed(sessionId)` marca la sesion en memoria. Mientras la sesion actual este marcada (`hasUnconfirmedPasswordChange`), el formulario no admite otro envio. Si el backend la rechaza despues (401 y refresh rechazado), la senal `sessionExpired` lleva el aviso "Tu sesion ya no es valida y no pudimos confirmar si tu contrasena cambio. Inicia sesion con la contrasena nueva; si no funciona, prueba con la anterior." en lugar del generico: un 401 no prueba que el cambio se aplico. La marca se borra al iniciar otra sesion o al cerrar esta por el cambio confirmado. `AuthLogoutRequested(infoMessage: ...)` permite cerrar sesion desde ese estado con un aviso propio en el login. En ese camino el refresh rechazado sigue el comportamiento existente (revoca el Refresh Token por la cola; el backend responde 201).
 
 ## Flutter Web y varias pestanas
 

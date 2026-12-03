@@ -56,6 +56,18 @@ class AuthSessionManager implements AuthTokenProvider {
       'Sesion no iniciada. Inicia sesion para continuar.';
   static const String sessionEndedElsewhereMessage =
       'La sesion se cerro o cambio en otra pestana. Inicia sesion nuevamente.';
+  static const String passwordChangedMessage =
+      'Tu contraseña se cambió y se cerraron todas tus sesiones. '
+      'Inicia sesión con la contraseña nueva.';
+
+  /// La sesion se perdio despues de un cambio de contrasena cuyo resultado
+  /// no se pudo confirmar (timeout, sin conexion, 5xx). Un 401 solo prueba
+  /// que la sesion ya no vale (el cambio, otro cambio, un logout global...):
+  /// el aviso no afirma cual contrasena quedo vigente.
+  static const String passwordChangeUnconfirmedMessage =
+      'Tu sesión ya no es válida y no pudimos confirmar si tu contraseña '
+      'cambió. Inicia sesión con la contraseña nueva; si no funciona, prueba '
+      'con la anterior.';
 
   final AuthLocalDataSource _localDataSource;
   final AuthRemoteDataSource Function() _remoteDataSource;
@@ -80,6 +92,11 @@ class AuthSessionManager implements AuthTokenProvider {
 
   Duration _refreshBlockedUntil = Duration.zero;
   DataException? _lastRefreshError;
+
+  /// Sesion desde la que se envio un cambio de contrasena sin respuesta
+  /// confirmada. Si esa sesion se pierde despues, el aviso lo explica. Solo
+  /// en memoria: nunca guarda contrasenas.
+  String? _unconfirmedPasswordChangeSessionId;
 
   StreamSubscription<void>? _externalChangesSubscription;
 
@@ -115,6 +132,7 @@ class AuthSessionManager implements AuthTokenProvider {
   Future<void> startSession(AuthSessionModel session) async {
     _generation++;
     _resetRefreshState();
+    _unconfirmedPasswordChangeSessionId = null;
 
     try {
       await _localDataSource.saveSession(session);
@@ -146,6 +164,71 @@ class AuthSessionManager implements AuthTokenProvider {
     }
 
     return ended;
+  }
+
+  /// El backend confirmo el cambio de contrasena enviado desde [sessionId] y
+  /// revoco todas las sesiones del usuario.
+  ///
+  /// Si [sessionId] sigue siendo la sesion actual, la cierra localmente igual
+  /// que [endSession] (memoria, almacenamiento si sigue siendo la guardada,
+  /// renovaciones en curso descartadas por la generacion) y emite
+  /// [AuthSessionSignalType.passwordChanged]. No encola ninguna revocacion ni
+  /// llama al backend: la sesion ya esta revocada y un `POST /auth/logout`
+  /// solo podria fallar.
+  ///
+  /// Si mientras viajaba la request se cerro la sesion o se inicio otra (otra
+  /// cuenta, u otra sesion en otra pestana), no toca nada: las credenciales
+  /// actuales no son las de la sesion revocada. Devuelve `true` si cerro la
+  /// sesion.
+  Future<bool> endSessionRevokedByPasswordChange(String sessionId) async {
+    final session = _session;
+    if (session == null || session.sessionId != sessionId) {
+      return false;
+    }
+
+    _generation++;
+    _session = null;
+    _resetRefreshState();
+    _unconfirmedPasswordChangeSessionId = null;
+
+    try {
+      await _localDataSource.clearSessionIfCurrent(sessionId);
+    } catch (_) {
+      _debugLog('stored session could not be cleared');
+    }
+
+    _debugLog('session ended after password change');
+    _emit(AuthSessionSignalType.passwordChanged, passwordChangedMessage);
+    return true;
+  }
+
+  /// Un cambio de contrasena enviado desde [sessionId] termino sin respuesta
+  /// confirmada. No cambia la sesion: si el cambio no se aplico, sigue
+  /// sirviendo. Si el backend la revoco, la siguiente request lo detecta por
+  /// el flujo normal (401 y refresh rechazado) y el aviso de sesion vencida
+  /// lo explica con [passwordChangeUnconfirmedMessage].
+  void markPasswordChangeUnconfirmed(String sessionId) {
+    if (_session?.sessionId == sessionId) {
+      _unconfirmedPasswordChangeSessionId = sessionId;
+    }
+  }
+
+  /// La sesion actual envio un cambio de contrasena que sigue sin confirmar.
+  /// Dura lo que dura la sesion en memoria: iniciar otra la descarta.
+  bool get hasUnconfirmedPasswordChange {
+    final session = _session;
+    return session != null &&
+        session.sessionId == _unconfirmedPasswordChangeSessionId;
+  }
+
+  /// Mensaje al perder [sessionId] por un rechazo del backend.
+  String _sessionLostMessage(String sessionId) {
+    if (_unconfirmedPasswordChangeSessionId == sessionId) {
+      _unconfirmedPasswordChangeSessionId = null;
+      return passwordChangeUnconfirmedMessage;
+    }
+
+    return sessionExpiredMessage;
   }
 
   /// Sesion persistida, renovada si el Access Token vencio o esta por vencer.
@@ -264,7 +347,10 @@ class AuthSessionManager implements AuthTokenProvider {
       _debugLog('stored session could not be cleared');
     }
 
-    _emit(AuthSessionSignalType.sessionExpired, sessionExpiredMessage);
+    _emit(
+      AuthSessionSignalType.sessionExpired,
+      _sessionLostMessage(session.sessionId),
+    );
   }
 
   @override
@@ -502,7 +588,10 @@ class AuthSessionManager implements AuthTokenProvider {
       );
     }
 
-    _emit(AuthSessionSignalType.sessionExpired, sessionExpiredMessage);
+    _emit(
+      AuthSessionSignalType.sessionExpired,
+      _sessionLostMessage(session.sessionId),
+    );
     return const _Rejected();
   }
 

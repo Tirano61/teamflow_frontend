@@ -41,4 +41,22 @@ abstract class AuthRepository {
 
   /// Reintenta las revocaciones de sesiones cerradas sin conexion. No lanza.
   Future<void> retryPendingSessionRevocations();
+
+  /// Id de la sesion local actual, o `null` sin sesion. No expone tokens.
+  String? get currentSessionId;
+
+  /// El backend confirmo un cambio de contrasena enviado desde [sessionId] y
+  /// revoco todas las sesiones del usuario. Cierra la sesion local solo si
+  /// sigue siendo [sessionId], sin `POST /auth/logout` ni revocacion
+  /// pendiente, y avisa a `AuthBloc` para volver al login.
+  Future<void> endSessionRevokedByPasswordChange(String sessionId);
+
+  /// Un cambio de contrasena enviado desde [sessionId] quedo sin respuesta
+  /// confirmada. La sesion no se toca; si despues el backend la rechaza, el
+  /// aviso explica que no se pudo confirmar el cambio.
+  void markPasswordChangeUnconfirmed(String sessionId);
+
+  /// La sesion actual tiene un cambio de contrasena sin confirmar. Sirve para
+  /// no ofrecer otro envio mientras el anterior pudo seguir procesandose.
+  bool get hasUnconfirmedPasswordChange;
 }

@@ -13,6 +13,12 @@ enum AuthSessionSignalType {
   /// Web) cerro la sesion o inicio otra. Las credenciales persistidas son de
   /// esa otra instancia: no se tocan.
   sessionEndedElsewhere,
+
+  /// El backend confirmo el cambio de contrasena hecho desde esta sesion
+  /// (`POST /me/password`) y revoco todas las sesiones del usuario, incluida
+  /// esta. Las credenciales locales de esta sesion ya se borraron, sin
+  /// `POST /auth/logout` ni revocacion pendiente: no hay nada que revocar.
+  passwordChanged,
 }
 
 class AuthSessionSignal {

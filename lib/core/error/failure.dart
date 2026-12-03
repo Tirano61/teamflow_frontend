@@ -15,10 +15,16 @@ class NetworkFailure extends Failure {
 }
 
 class ServerFailure extends Failure {
-  const ServerFailure({required this.statusCode, required String message})
-    : super(message);
+  const ServerFailure({
+    required this.statusCode,
+    required String message,
+    this.retryAfter,
+  }) : super(message);
 
   final int statusCode;
+
+  /// Espera indicada por el backend en un 429 (`Retry-After`), si se conoce.
+  final Duration? retryAfter;
 }
 
 class ParsingFailure extends Failure {

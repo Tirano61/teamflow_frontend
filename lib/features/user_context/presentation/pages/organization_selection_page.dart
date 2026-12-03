@@ -11,6 +11,7 @@ import '../../../organization_invitations/presentation/bloc/organization_invitat
 import '../../../organization_invitations/presentation/widgets/pending_invitations_section.dart';
 import '../../../organizations/presentation/bloc/organization_bloc.dart';
 import '../../../organizations/presentation/widgets/create_organization_action.dart';
+import '../../../profile/presentation/widgets/profile_action.dart';
 import '../../domain/entities/pending_invitation.dart';
 import '../../domain/entities/user_organization.dart';
 import '../widgets/organization_role_chip.dart';
@@ -127,6 +128,7 @@ class _OrganizationSelectionViewState
         bottom: const UserContextSyncProgressBar(),
         actions: [
           const UserContextRefreshButton(),
+          if (!_isSwitching) const ProfileAction(),
           if (!_isSwitching)
             IconButton(
               tooltip: 'Cerrar sesion',

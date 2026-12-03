@@ -16,10 +16,15 @@ class HttpStatusException extends DataException {
     required this.statusCode,
     required String message,
     this.body,
+    this.retryAfter,
   }) : super(message);
 
   final int statusCode;
   final String? body;
+
+  /// Header `Retry-After` (segundos) de un 429, si el cliente pudo leerlo. En
+  /// Web solo es visible si el backend lo expone por CORS.
+  final Duration? retryAfter;
 }
 
 class DataParsingException extends DataException {

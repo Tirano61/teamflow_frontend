@@ -5,8 +5,10 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
 import '../../features/auth/presentation/bloc/auth_event.dart';
+import '../../features/auth/presentation/bloc/auth_state.dart';
 import '../../features/memberships/domain/entities/membership_role.dart';
 import '../../features/memberships/presentation/widgets/workspace_members_scaffold.dart';
+import '../../features/profile/presentation/widgets/profile_action.dart';
 import '../../features/user_context/presentation/widgets/active_organization_action.dart';
 import '../router/app_router.dart';
 
@@ -30,6 +32,7 @@ class IntegrationMenuPage extends StatelessWidget {
       title: const Text('TeamFlow'),
       actions: [
         const ActiveOrganizationAction(),
+        const ProfileAction(),
         IconButton(
           tooltip: 'Cerrar sesion',
           onPressed: () {
@@ -79,6 +82,16 @@ class IntegrationMenuPage extends StatelessWidget {
                     AppRoutes.organizationSettings,
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                // Cuenta personal: global, no depende de la organizacion
+                // activa. El nombre sale de `/me/context`, que se actualiza
+                // despues de editarlo en el perfil.
+                _MenuAccessCard(
+                  icon: Icons.account_circle_outlined,
+                  title: 'Mi perfil',
+                  subtitle: _profileSubtitle(authState),
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.profile),
+                ),
               ],
             ),
           ),
@@ -86,6 +99,19 @@ class IntegrationMenuPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Nombre y correo de la cuenta, o un texto generico si el contexto todavia
+/// no los trae.
+String _profileSubtitle(AuthState state) {
+  final user = state.userContext?.user;
+  final name = user?.fullName.trim() ?? '';
+  final email = user?.email.trim() ?? '';
+  if (name.isEmpty && email.isEmpty) {
+    return 'Tus datos y tu contraseña';
+  }
+
+  return [name, email].where((part) => part.isNotEmpty).join(' · ');
 }
 
 class _MenuAccessCard extends StatelessWidget {

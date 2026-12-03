@@ -5,6 +5,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
+import '../../../profile/presentation/widgets/profile_action.dart';
 
 /// Estado de error cuando `GET /me/context` no pudo cargarse.
 ///
@@ -22,6 +23,9 @@ class UserContextErrorPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('TeamFlow'),
         actions: [
+          // `/me/profile` no depende de `/me/context`: el perfil se puede
+          // consultar aunque el contexto no haya cargado.
+          const ProfileAction(),
           IconButton(
             tooltip: 'Cerrar sesion',
             onPressed: () {

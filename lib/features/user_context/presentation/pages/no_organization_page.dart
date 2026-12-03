@@ -9,6 +9,7 @@ import '../../../organization_invitations/presentation/bloc/organization_invitat
 import '../../../organization_invitations/presentation/widgets/pending_invitations_section.dart';
 import '../../../organizations/presentation/bloc/organization_bloc.dart';
 import '../../../organizations/presentation/widgets/create_organization_action.dart';
+import '../../../profile/presentation/widgets/profile_action.dart';
 import '../../domain/entities/pending_invitation.dart';
 import '../widgets/user_context_sync_status.dart';
 
@@ -75,6 +76,8 @@ class _NoOrganizationViewState extends State<_NoOrganizationView> {
         bottom: const UserContextSyncProgressBar(),
         actions: [
           const UserContextRefreshButton(),
+          // Sin organizacion el usuario tambien administra su cuenta.
+          const ProfileAction(),
           IconButton(
             tooltip: 'Cerrar sesion',
             onPressed: () {

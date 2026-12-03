@@ -14,7 +14,11 @@ class AuthLoginSubmitted extends AuthEvent {
 }
 
 class AuthLogoutRequested extends AuthEvent {
-  const AuthLogoutRequested();
+  const AuthLogoutRequested({this.infoMessage = ''});
+
+  /// Aviso opcional para el login (por ejemplo, despues de un cambio de
+  /// contrasena sin confirmar). Vacio en el logout de siempre.
+  final String infoMessage;
 }
 
 /// El usuario eligio una organizacion en `OrganizationSelectionPage`.
@@ -104,6 +108,16 @@ class AuthSessionExpiredDetected extends AuthEvent {
 /// de esa pestana: esta solo deja de estar autenticada.
 class AuthSessionEndedElsewhereDetected extends AuthEvent {
   const AuthSessionEndedElsewhereDetected(this.message);
+
+  final String message;
+}
+
+/// El backend confirmo el cambio de contrasena hecho desde esta sesion y
+/// revoco todas las sesiones del usuario. Las credenciales locales ya se
+/// borraron (sin `POST /auth/logout`): solo queda salir del estado
+/// autenticado y volver al login.
+class AuthPasswordChangedDetected extends AuthEvent {
+  const AuthPasswordChangedDetected(this.message);
 
   final String message;
 }
