@@ -3,8 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/work_modules/presentation/bloc/work_module_bloc.dart';
 import '../../features/work_modules/presentation/pages/modules_page.dart';
+import '../../features/auth/presentation/bloc/password_recovery_bloc.dart';
 import '../../features/auth/presentation/bloc/registration_bloc.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/password_recovery_page.dart';
 import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/branding/presentation/pages/branding_splash_page.dart';
 import '../../features/discussions/domain/entities/discussion.dart';
@@ -47,6 +49,11 @@ class AppRoutes {
 
   /// Registro de cuenta nueva. Se abre desde el login y vuelve a el.
   static const String register = '/register';
+
+  /// Recuperacion de contrasena por email. Publica: se abre desde el login
+  /// sin sesion ni organizacion y vuelve a el. El codigo y las contrasenas no
+  /// viajan en la URL ni en los argumentos.
+  static const String passwordRecovery = '/password-recovery';
   static const String workModules = '/workModules';
   static const String components = '/components';
   static const String tags = '/tags';
@@ -105,6 +112,8 @@ class AppRouter {
         return _buildLoginRoute(settings);
       case AppRoutes.register:
         return _buildRegisterRoute(settings);
+      case AppRoutes.passwordRecovery:
+        return _buildPasswordRecoveryRoute(settings);
       case AppRoutes.workModules:
         return _buildProtectedRoute(
           settings: settings,
@@ -365,6 +374,35 @@ class AppRouter {
       builder: (_) => BlocProvider<RegistrationBloc>(
         create: (_) => sl<RegistrationBloc>(),
         child: const RegisterPage(),
+      ),
+    );
+  }
+
+  /// Recuperacion de contrasena: como el registro, solo sin sesion. Con
+  /// sesion se resuelve como el login (la contrasena propia se cambia desde
+  /// `Mi perfil`).
+  ///
+  /// El bloc vive lo que dura la ruta: al salir se cierra, una respuesta
+  /// tardia ya no cambia nada y no queda nada del flujo en memoria.
+  static Route<dynamic> _buildPasswordRecoveryRoute(RouteSettings settings) {
+    if (_hasAuthenticatedSession()) {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => const AuthGatePage(),
+      );
+    }
+
+    // Argumento opcional: el correo escrito en el login (en memoria, no en la
+    // URL). La pagina devuelve al login un `PasswordRecoveryRouteResult`.
+    final initialEmail = settings.arguments is String
+        ? settings.arguments as String
+        : '';
+
+    return MaterialPageRoute<Object?>(
+      settings: settings,
+      builder: (_) => BlocProvider<PasswordRecoveryBloc>(
+        create: (_) => sl<PasswordRecoveryBloc>(),
+        child: PasswordRecoveryPage(initialEmail: initialEmail),
       ),
     );
   }
