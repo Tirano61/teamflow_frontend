@@ -71,9 +71,17 @@ class PasswordRecoveryBloc
       'un minuto. Si ya recibiste un código, puedes usarlo.';
   static const String requestRejectedMessage =
       'No se pudo enviar la solicitud. Inténtalo de nuevo más tarde.';
+
+  /// El backend responde lo mismo a un codigo que la misma solicitud ya
+  /// consumio: si la conexion se corta despues de aplicar el cambio, el
+  /// navegador puede reenviar el POST por su cuenta (visto en Chrome) y ese
+  /// segundo intento recibe este 400. Por eso el aviso no afirma que la
+  /// contrasena no cambio.
   static const String invalidCodeMessage =
       'El código es incorrecto o venció. Revísalo o pide otro y usa el del '
-      'correo más reciente.';
+      'correo más reciente.\n\nSi estás seguro de que el código era '
+      'correcto, la contraseña pudo cambiar igual (por ejemplo, si la '
+      'conexión falló): prueba iniciar sesión con la contraseña nueva.';
   static const String resetUncertainMessage =
       'No pudimos confirmar si tu contraseña cambió: la solicitud pudo no '
       'aplicarse, aplicarse o seguir procesándose. Para no enviarla dos '

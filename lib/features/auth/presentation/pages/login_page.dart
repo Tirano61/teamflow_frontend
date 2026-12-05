@@ -146,6 +146,8 @@ class _LoginPageState extends State<LoginPage> {
   /// explica con que contrasena entrar. La recuperacion no crea sesion.
   Future<void> _openPasswordRecovery(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Un aviso anterior del login no debe quedar sobre el flujo.
+    messenger.hideCurrentSnackBar();
     final result = await Navigator.of(
       context,
     ).pushNamed(AppRoutes.passwordRecovery, arguments: _emailController.text);

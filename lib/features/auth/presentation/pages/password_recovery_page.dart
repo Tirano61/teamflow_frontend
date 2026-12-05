@@ -191,8 +191,10 @@ class _PasswordRecoveryPageState extends State<PasswordRecoveryPage> {
         }
       case PasswordRecoveryStep.code:
         // Un codigo nuevo aceptado reemplaza al anterior.
+        // El campo vacio no muestra error hasta el proximo envio.
         if (state.status == PasswordRecoveryStatus.codeRequested) {
           _codeController.clear();
+          setState(() => _resetAutovalidate = AutovalidateMode.disabled);
         }
     }
   }
