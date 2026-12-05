@@ -40,6 +40,13 @@ class EmailAlreadyRegisteredException extends ValidationException {
   const EmailAlreadyRegisteredException(super.message);
 }
 
+/// `POST /auth/password-recovery/reset` rechazo el codigo: unico rechazo del
+/// backend para email inexistente, cuenta inactiva, codigo incorrecto,
+/// vencido, usado, reemplazado, bloqueado o fallido (no distingue causas).
+class InvalidRecoveryCodeException extends ValidationException {
+  const InvalidRecoveryCodeException(super.message);
+}
+
 class SessionNotStartedException extends DataException {
   const SessionNotStartedException(super.message);
 }

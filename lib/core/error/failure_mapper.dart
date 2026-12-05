@@ -18,6 +18,12 @@ Failure mapExceptionToFailure(Object error) {
     return EmailAlreadyRegisteredFailure(error.message);
   }
 
+  // Subclase de ValidationException: la recuperacion de contrasena la
+  // distingue para ofrecer otro codigo.
+  if (error is InvalidRecoveryCodeException) {
+    return InvalidRecoveryCodeFailure(error.message);
+  }
+
   if (error is ValidationException) {
     return ValidationFailure(error.message);
   }

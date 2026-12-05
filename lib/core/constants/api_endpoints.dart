@@ -24,6 +24,17 @@ class ApiEndpoints {
   /// (sin Access Token), asi funciona aunque el Access Token haya vencido.
   static const String authLogout = '/auth/logout';
 
+  /// `POST /auth/password-recovery/request` (`{ email }`): responde 202 siempre
+  /// igual, exista o no la cuenta. Publica: sin Access Token ni organizacion.
+  static const String authPasswordRecoveryRequest =
+      '/auth/password-recovery/request';
+
+  /// `POST /auth/password-recovery/reset` (`{ email, code, newPassword }`):
+  /// cambia la contrasena y revoca todas las sesiones del usuario. No emite
+  /// credenciales. Publica: sin Access Token ni organizacion.
+  static const String authPasswordRecoveryReset =
+      '/auth/password-recovery/reset';
+
   // ---------------------------------------------------------------------------
   // Globales (autenticados, sin organizationId)
   // ---------------------------------------------------------------------------

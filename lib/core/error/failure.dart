@@ -46,6 +46,14 @@ class EmailAlreadyRegisteredFailure extends ValidationFailure {
   ]);
 }
 
+/// El codigo de recuperacion no sirvio (`POST /auth/password-recovery/reset`).
+/// No informa la causa: el backend tampoco la distingue.
+class InvalidRecoveryCodeFailure extends ValidationFailure {
+  const InvalidRecoveryCodeFailure([
+    super.message = 'El código es incorrecto o venció.',
+  ]);
+}
+
 class SessionRequiredFailure extends Failure {
   const SessionRequiredFailure([
     super.message = 'Sesion no iniciada. Inicia sesion para continuar.',
