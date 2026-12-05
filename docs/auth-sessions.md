@@ -15,6 +15,7 @@ Como el cliente Flutter crea cuentas y usa las sesiones del backend (Access Toke
 | `AuthBloc` | `lib/features/auth/presentation/bloc/auth_bloc.dart` | Arranque, login, logout y reaccion a las senales de sesion. No ve tokens: `AuthSession` solo tiene `sessionId` y el usuario. |
 | `RegistrationBloc` | `lib/features/auth/presentation/bloc/registration_bloc.dart` | Registro de cuentas (`RegisterUseCase`). Factory, vive con la ruta `/register`. No autentica ni toca `AuthBloc`. |
 | `RegistrationRules` | `lib/features/auth/domain/validation/registration_rules.dart` | Validaciones del formulario, copiadas de `CreateUserDto` del backend. |
+| `PasswordRecoveryBloc` | `lib/features/auth/presentation/bloc/password_recovery_bloc.dart` | Recuperacion de contrasena por email (`/auth/password-recovery/*`). Factory, vive con la ruta `/password-recovery`. No crea sesiones ni toca `AuthBloc`. Ver `docs/password-recovery.md`. |
 | `ChangeOwnPassword` | `lib/features/profile/domain/usecases/change_own_password.dart` | Cambio de la contrasena propia (`POST /me/password`). Al confirmarse cierra la sesion local con `AuthRepository.endSessionRevokedByPasswordChange`. Ver `docs/profile.md`. |
 
 ## Registro
@@ -43,6 +44,10 @@ Errores:
 | Error del servidor, sin conexion, timeout, respuesta ilegible | Cualquier 5xx (500 incluido: el usuario pudo guardarse antes del error), `NetworkException` o `DataParsingException` | **Resultado incierto**: "No pudimos confirmar si tu cuenta se creo...". Ofrece "Ir a iniciar sesion" para comprobarlo; si no puede entrar, el usuario reenvia a mano y, si la cuenta ya existia, el backend responde que el correo esta registrado (no se crea otra). |
 
 Logs: el registro no escribe logs. El evento `RegistrationSubmitted` lleva la contrasena solo en memoria y su `toString` no muestra campos; `RegisteredUserModel.toString` solo muestra el id.
+
+## Recuperacion de contrasena
+
+Enlace `¿Olvidaste tu contrasena?` en el login. Flujo publico, sin sesion ni organizacion: pide un codigo por email y cambia la contrasena con el. No crea sesion, no guarda tokens y no llama a `POST /auth/logout` (el backend revoca todas las sesiones al confirmar). Detalle completo en `docs/password-recovery.md`.
 
 ## Login
 
@@ -192,6 +197,8 @@ Detectadas al verificar el 30/11/2026. El backend no se modifico desde el fronte
 
 - `teamflow_backend/docs/workspace-endpoints.md`, "Esquema de `user_devices.session_id`", dice que la columna todavia no existe en Neon. Verificado en solo lectura: existe, con la FK `FK_259e90b536c46460cdee0986119` (`ON DELETE CASCADE`) y el indice `IDX_user_devices_session_id`. Esa seccion y "Sesiones y FCM" deben actualizarse.
 - Para probar Flutter Web contra el backend local, el origen tiene que estar en `ALLOWED_CORS_ORIGINS` (`src/config/cors.config.ts`). `http://localhost:8080` lo esta; otros puertos, como el 8085, reciben un 500 en el preflight. No es un error de contrato, pero conviene documentarlo.
+
+- Recuperacion de contrasena (05/12/2026): la seccion "Flujo esperado del frontend" del backend propone, ante un reset con resultado incierto, probar `POST /auth/session/login` con la contrasena nueva desde la app y reintentar el reset una vez, y ante un 200 borrar cualquier Access/Refresh Token guardado. El Prompt 50 pidio no crear sesiones automaticamente, no reintentar y no tocar el sistema de sesiones: Flutter deja esa comprobacion al usuario desde el login, y la ruta solo se abre sin sesion. Ademas, el 429 de esas rutas envia `Retry-After`, pero el CORS del backend no lo expone (`exposedHeaders: 'Content-Type, Authorization, Accept'`), asi que Flutter Web no lo puede leer. Ninguno es un error de contrato; la documentacion del backend podria mencionarlo.
 
 ## Logs
 

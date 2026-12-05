@@ -322,8 +322,9 @@ class HttpRestClient implements RestClient {
   /// - de `/auth`, solo las que exigen Access Token ([_protectedAuthPaths]).
   ///
   /// El resto de `/auth` es publico para el cliente: `POST /auth/login`,
-  /// `POST /auth/session/login`, `POST /auth/refresh` y `POST /auth/logout`
-  /// (Flutter lo llama solo con el Refresh Token en el body). `auth` no es un
+  /// `POST /auth/session/login`, `POST /auth/refresh`, `POST /auth/logout`
+  /// (Flutter lo llama solo con el Refresh Token en el body) y
+  /// `POST /auth/password-recovery/*`. `auth` no es un
   /// prefijo protegido: el refresh nunca debe disparar otro refresh.
   bool _requiresAuthentication(String path) {
     final normalizedPath = path.trim().toLowerCase();

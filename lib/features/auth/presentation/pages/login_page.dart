@@ -6,6 +6,7 @@ import '../../../../core/router/app_router.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import 'password_recovery_route_result.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -99,6 +100,12 @@ class _LoginPageState extends State<LoginPage> {
                       TextButton(
                         onPressed: isSubmitting
                             ? null
+                            : () => _openPasswordRecovery(context),
+                        child: const Text('¿Olvidaste tu contraseña?'),
+                      ),
+                      TextButton(
+                        onPressed: isSubmitting
+                            ? null
                             : () => _openRegistration(context),
                         child: const Text('Crear cuenta'),
                       ),
@@ -130,6 +137,50 @@ class _LoginPageState extends State<LoginPage> {
       ..showSnackBar(
         const SnackBar(
           content: Text('Ingresa tu contraseña para iniciar sesión.'),
+        ),
+      );
+  }
+
+  /// Abre la recuperacion de contrasena con el correo escrito (en memoria,
+  /// no en la URL). Al volver precarga el correo y, segun como termino,
+  /// explica con que contrasena entrar. La recuperacion no crea sesion.
+  Future<void> _openPasswordRecovery(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    // Un aviso anterior del login no debe quedar sobre el flujo.
+    messenger.hideCurrentSnackBar();
+    final result = await Navigator.of(
+      context,
+    ).pushNamed(AppRoutes.passwordRecovery, arguments: _emailController.text);
+    if (!mounted || result is! PasswordRecoveryRouteResult) {
+      return;
+    }
+
+    if (result.email.isNotEmpty) {
+      _emailController.text = result.email;
+    }
+
+    final String notice;
+    switch (result.exit) {
+      case PasswordRecoveryExit.cancelled:
+        return;
+      case PasswordRecoveryExit.succeeded:
+        notice = 'Contraseña actualizada. Inicia sesión con la nueva.';
+      case PasswordRecoveryExit.outcomeUnknown:
+        notice =
+            'No pudimos confirmar si tu contraseña cambió. Prueba con la '
+            'nueva; si no funciona, con la anterior. Si ninguna funciona, '
+            'pide otro código desde "¿Olvidaste tu contraseña?".';
+    }
+
+    _passwordController.clear();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(notice),
+          duration: result.exit == PasswordRecoveryExit.outcomeUnknown
+              ? const Duration(seconds: 12)
+              : const Duration(seconds: 6),
         ),
       );
   }
