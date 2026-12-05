@@ -17,17 +17,23 @@ import '../../features/work_modules/domain/usecases/update_work_module.dart';
 import '../../features/work_modules/presentation/bloc/work_module_bloc.dart';
 import '../../features/auth/data/datasources/auth_local_data_source.dart';
 import '../../features/auth/data/datasources/auth_remote_data_source.dart';
+import '../../features/auth/data/datasources/password_recovery_remote_data_source.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
+import '../../features/auth/data/repositories/password_recovery_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
+import '../../features/auth/domain/repositories/password_recovery_repository.dart';
 import '../../features/auth/domain/usecases/login_usecase.dart';
 import '../../features/auth/domain/usecases/logout_usecase.dart';
 import '../../features/auth/domain/usecases/register_usecase.dart';
+import '../../features/auth/domain/usecases/request_password_recovery.dart';
+import '../../features/auth/domain/usecases/reset_password_with_code.dart';
 import '../../features/auth/domain/usecases/restore_session_usecase.dart';
 import '../../features/auth/domain/usecases/retry_pending_session_revocations.dart';
 import '../../features/auth/domain/usecases/record_logout_intent.dart';
 import '../../features/auth/data/session/auth_session_manager.dart';
 import '../../features/auth/data/session/session_revocation_queue.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
+import '../../features/auth/presentation/bloc/password_recovery_bloc.dart';
 import '../../features/auth/presentation/bloc/registration_bloc.dart';
 import '../../features/discussions/data/datasources/discussion_remote_data_source.dart';
 import '../../features/discussions/data/repositories/discussion_repository_impl.dart';
@@ -363,6 +369,29 @@ Future<void> configureDependencies() async {
   );
   sl.registerFactory<RegistrationBloc>(
     () => RegistrationBloc(registerUseCase: sl<RegisterUseCase>()),
+  );
+  // Recuperacion de contrasena (`/auth/password-recovery/*`). Publica y
+  // global: no usa la sesion, `AuthRepository` ni la organizacion activa. El
+  // bloc es factory con alcance de la ruta de recuperacion.
+  sl.registerLazySingleton<PasswordRecoveryRemoteDataSource>(
+    () => PasswordRecoveryRemoteDataSourceImpl(restClient: sl<RestClient>()),
+  );
+  sl.registerLazySingleton<PasswordRecoveryRepository>(
+    () => PasswordRecoveryRepositoryImpl(
+      remoteDataSource: sl<PasswordRecoveryRemoteDataSource>(),
+    ),
+  );
+  sl.registerLazySingleton<RequestPasswordRecovery>(
+    () => RequestPasswordRecovery(sl<PasswordRecoveryRepository>()),
+  );
+  sl.registerLazySingleton<ResetPasswordWithCode>(
+    () => ResetPasswordWithCode(sl<PasswordRecoveryRepository>()),
+  );
+  sl.registerFactory<PasswordRecoveryBloc>(
+    () => PasswordRecoveryBloc(
+      requestPasswordRecovery: sl<RequestPasswordRecovery>(),
+      resetPasswordWithCode: sl<ResetPasswordWithCode>(),
+    ),
   );
   sl.registerLazySingleton<RestoreSessionUseCase>(
     () => RestoreSessionUseCase(sl<AuthRepository>()),
