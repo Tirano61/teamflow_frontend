@@ -107,7 +107,18 @@ class ActiveSessionsBloc
       return;
     }
 
-    emit(state.copyWith(isRefreshing: true, refreshErrorMessage: ''));
+    final clearRevocationResult =
+        !event.keepRevocationResult && state.unconfirmedSessionId == null;
+    emit(
+      state.copyWith(
+        isRefreshing: true,
+        refreshErrorMessage: '',
+        revocationStatus: clearRevocationResult
+            ? SessionRevocationStatus.idle
+            : null,
+        revocationMessage: clearRevocationResult ? '' : null,
+      ),
+    );
 
     final result = await _getActiveSessions();
     switch (result) {
@@ -172,7 +183,7 @@ class ActiveSessionsBloc
             clearUnconfirmed: true,
           ),
         );
-        add(const ActiveSessionsRefreshRequested());
+        add(const ActiveSessionsRefreshRequested(keepRevocationResult: true));
       case FailureResult<void>(:final failure):
         if (failure is ServerFailure && failure.statusCode == 404) {
           emit(
@@ -183,7 +194,7 @@ class ActiveSessionsBloc
               clearUnconfirmed: true,
             ),
           );
-          add(const ActiveSessionsRefreshRequested());
+          add(const ActiveSessionsRefreshRequested(keepRevocationResult: true));
           return;
         }
 

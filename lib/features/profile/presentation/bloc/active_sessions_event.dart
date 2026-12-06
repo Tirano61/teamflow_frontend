@@ -7,9 +7,14 @@ class ActiveSessionsLoadRequested extends ActiveSessionsEvent {
   const ActiveSessionsLoadRequested();
 }
 
-/// Actualizacion manual: conserva el listado visible mientras espera.
+/// Actualizacion del listado: conserva el listado visible mientras espera.
 class ActiveSessionsRefreshRequested extends ActiveSessionsEvent {
-  const ActiveSessionsRefreshRequested();
+  const ActiveSessionsRefreshRequested({this.keepRevocationResult = false});
+
+  /// `true` en la actualizacion que sigue a una revocacion: su aviso sigue
+  /// visible. Una actualizacion manual lo descarta, salvo que la revocacion
+  /// haya quedado sin confirmar (el listado nuevo es el que la resuelve).
+  final bool keepRevocationResult;
 }
 
 /// Cerrar la sesion de otro dispositivo, ya confirmado por el usuario.
