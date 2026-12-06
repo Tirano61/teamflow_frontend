@@ -14,6 +14,23 @@ class AcceptOrganizationInvitationRequested
   final String token;
 }
 
+/// El usuario confirmo `Rechazar` en una invitacion pendiente.
+class RejectOrganizationInvitationRequested
+    extends OrganizationInvitationEvent {
+  const RejectOrganizationInvitationRequested({
+    required this.token,
+    required this.sessionId,
+  });
+
+  /// Token de la `PendingInvitation` que viene en `GET /me/context`.
+  final String token;
+
+  /// Sesion autenticada en la que el usuario confirmo el rechazo. El bloc no
+  /// la usa: la devuelve en el estado para que el resultado solo se aplique
+  /// a esa misma sesion.
+  final String sessionId;
+}
+
 /// Cambio el texto del buscador `Buscar usuario`.
 ///
 /// Se emite en cada tecla: el debounce y el minimo de caracteres los resuelve

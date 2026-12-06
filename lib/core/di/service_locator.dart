@@ -103,6 +103,7 @@ import '../../features/organization_invitations/domain/usecases/accept_organizat
 import '../../features/organization_invitations/domain/usecases/cancel_organization_invitation.dart';
 import '../../features/organization_invitations/domain/usecases/create_organization_invitation.dart';
 import '../../features/organization_invitations/domain/usecases/get_organization_invitations.dart';
+import '../../features/organization_invitations/domain/usecases/reject_organization_invitation.dart';
 import '../../features/organization_invitations/presentation/bloc/organization_invitation_bloc.dart';
 import '../../features/users/data/datasources/user_remote_data_source.dart';
 import '../../features/users/data/repositories/user_repository_impl.dart';
@@ -302,8 +303,8 @@ Future<void> configureDependencies() async {
   );
 
   // Invitaciones de organizacion. El datasource cubre las dos familias de
-  // endpoints: aceptar (`POST /organization-invitations/{token}/accept`) es
-  // global, y crear / listar / cancelar
+  // endpoints: aceptar y rechazar (`POST /organization-invitations/{token}/
+  // accept|reject`) son globales, y crear / listar / cancelar
   // (`POST|GET /organizations/{organizationId}/invitations`,
   // `POST .../invitations/{invitationId}/cancel`) son tenant y resuelven el
   // organizationId contra OrganizationContext en cada request.
@@ -323,6 +324,9 @@ Future<void> configureDependencies() async {
   sl.registerLazySingleton<AcceptOrganizationInvitation>(
     () => AcceptOrganizationInvitation(sl<OrganizationInvitationRepository>()),
   );
+  sl.registerLazySingleton<RejectOrganizationInvitation>(
+    () => RejectOrganizationInvitation(sl<OrganizationInvitationRepository>()),
+  );
   sl.registerLazySingleton<CreateOrganizationInvitation>(
     () => CreateOrganizationInvitation(sl<OrganizationInvitationRepository>()),
   );
@@ -335,6 +339,7 @@ Future<void> configureDependencies() async {
   sl.registerFactory<OrganizationInvitationBloc>(
     () => OrganizationInvitationBloc(
       acceptOrganizationInvitation: sl<AcceptOrganizationInvitation>(),
+      rejectOrganizationInvitation: sl<RejectOrganizationInvitation>(),
       searchUsers: sl<SearchUsers>(),
       createOrganizationInvitation: sl<CreateOrganizationInvitation>(),
       getOrganizationInvitations: sl<GetOrganizationInvitations>(),
