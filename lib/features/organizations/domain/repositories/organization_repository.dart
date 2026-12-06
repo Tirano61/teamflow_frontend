@@ -8,6 +8,13 @@ abstract class OrganizationRepository {
   /// El usuario autenticado queda como `OWNER` de la organizacion creada.
   Future<Result<Organization>> createOrganization({required String name});
 
+  /// Renombra la organizacion activa (`PATCH /organizations/{organizationId}`).
+  ///
+  /// Solo cambia `name`: el `slug` se conserva. La organizacion la resuelve el
+  /// datasource contra `OrganizationContext`; el resultado trae el `id` que
+  /// respondio el backend.
+  Future<Result<Organization>> renameActiveOrganization({required String name});
+
   /// Pide el codigo de seguridad para eliminar la organizacion activa
   /// (`POST .../security-verifications` con purpose `DELETE_ORGANIZATION`).
   ///

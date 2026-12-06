@@ -1,6 +1,7 @@
-/// Organizacion tal como la devuelve `POST /organizations`.
+/// Organizacion tal como la devuelven `POST /organizations` y
+/// `PATCH /organizations/{organizationId}`.
 ///
-/// Solo transporta la identidad de la organizacion recien creada. La
+/// Solo transporta la identidad de la organizacion creada o renombrada. La
 /// pertenencia y el rol del usuario siguen viniendo de `GET /me/context`.
 class Organization {
   const Organization({

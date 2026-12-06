@@ -1,7 +1,9 @@
 import '../../../../core/error/exceptions.dart';
 import '../../domain/entities/organization.dart';
 
-/// Organizacion devuelta por `POST /organizations`.
+/// Organizacion devuelta por `POST /organizations` y por
+/// `PATCH /organizations/{organizationId}` (que ademas trae `role`, no usado
+/// aca: el rol del usuario sigue saliendo de `/me/context`).
 class OrganizationModel {
   const OrganizationModel({
     required this.id,
