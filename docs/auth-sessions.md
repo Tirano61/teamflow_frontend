@@ -92,7 +92,7 @@ La sesion anterior vivia en `SharedPreferences` (`auth_session_json`: JWT sin ex
 3. Si el token recien renovado tambien recibe 401, la sesion se da por vencida.
 4. Si el token rechazado era de otra sesion (logout o cambio de cuenta mientras la request viajaba), la request falla sin renovar ni tocar la sesion actual.
 
-Un 403 nunca dispara renovacion. Las rutas publicas de `/auth` no llevan Access Token y un 401 de `POST /auth/refresh` lo interpreta el gestor, nunca el reintento automatico. `auth` no es un prefijo protegido; solo `auth/sessions`, `auth/logout-all` y `auth/validate` (que Flutter no usa).
+Un 403 nunca dispara renovacion. Las rutas publicas de `/auth` no llevan Access Token y un 401 de `POST /auth/refresh` lo interpreta el gestor, nunca el reintento automatico. `auth` no es un prefijo protegido; solo `auth/sessions`, `auth/logout-all` y `auth/validate`. Flutter usa `auth/sessions` en `Mis sesiones` ([active-sessions.md](active-sessions.md)); no usa `auth/logout-all` ni `auth/validate`.
 
 **Single-flight**: hay una sola renovacion en curso por Refresh Token; todas las requests que la necesitan esperan esa misma operacion.
 
