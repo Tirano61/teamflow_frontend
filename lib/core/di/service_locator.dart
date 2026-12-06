@@ -92,10 +92,12 @@ import '../../features/organizations/data/repositories/organization_repository_i
 import '../../features/organizations/domain/repositories/organization_repository.dart';
 import '../../features/organizations/domain/usecases/create_organization.dart';
 import '../../features/organizations/domain/usecases/delete_organization.dart';
+import '../../features/organizations/domain/usecases/rename_organization.dart';
 import '../../features/organizations/domain/usecases/request_organization_deletion_code.dart';
 import '../../features/organizations/domain/usecases/verify_organization_deletion_code.dart';
 import '../../features/organizations/presentation/bloc/organization_bloc.dart';
 import '../../features/organizations/presentation/bloc/organization_deletion_bloc.dart';
+import '../../features/organizations/presentation/bloc/organization_rename_bloc.dart';
 import '../../features/organization_invitations/data/datasources/organization_invitation_remote_data_source.dart';
 import '../../features/organization_invitations/data/repositories/organization_invitation_repository_impl.dart';
 import '../../features/organization_invitations/domain/repositories/organization_invitation_repository.dart';
@@ -271,6 +273,15 @@ Future<void> configureDependencies() async {
   );
   sl.registerFactory<OrganizationBloc>(
     () => OrganizationBloc(createOrganization: sl<CreateOrganization>()),
+  );
+  // Renombrado de la organizacion activa (`PATCH /organizations/{id}`). El
+  // bloc es factory con alcance del formulario: el resultado lo aplica
+  // AuthBloc, que es la fuente de verdad de las organizaciones del usuario.
+  sl.registerLazySingleton<RenameOrganization>(
+    () => RenameOrganization(sl<OrganizationRepository>()),
+  );
+  sl.registerFactory<OrganizationRenameBloc>(
+    () => OrganizationRenameBloc(renameOrganization: sl<RenameOrganization>()),
   );
   sl.registerLazySingleton<RequestOrganizationDeletionCode>(
     () => RequestOrganizationDeletionCode(sl<OrganizationRepository>()),

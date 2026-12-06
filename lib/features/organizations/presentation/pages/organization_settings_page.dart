@@ -16,6 +16,7 @@ import '../../../user_context/presentation/widgets/organization_role_chip.dart';
 import '../bloc/organization_deletion_bloc.dart';
 import '../bloc/organization_deletion_state.dart';
 import '../widgets/delete_organization_action.dart';
+import '../widgets/rename_organization_dialog.dart';
 
 /// Configuracion de la organizacion activa.
 ///
@@ -29,7 +30,9 @@ import '../widgets/delete_organization_action.dart';
 /// Se abre para cualquier Membership ACTIVE y cada seccion se decide por el
 /// `MembershipRole` de la organizacion activa (nunca por el rol global):
 ///
-/// - OWNER/ADMIN: General, catalogos y miembros.
+/// - OWNER/ADMIN: General, catalogos y miembros. En General solo el OWNER
+///   puede cambiar el nombre (`PATCH /organizations/{organizationId}`); el
+///   slug no se edita.
 /// - ADMIN/DEVELOPER/MEMBER: `Abandonar organizacion` en la Zona de peligro.
 /// - OWNER: `Eliminar organizacion` en la Zona de peligro (no puede abandonar
 ///   sin transferir la propiedad).
@@ -173,6 +176,7 @@ class OrganizationSettingsPage extends StatelessWidget {
     }
 
     final canDelete = MembershipRole.canDeleteOrganization(role);
+    final canRename = MembershipRole.canRenameOrganization(role);
     final canManageMembers = MembershipRole.canManageMembers(role);
     final canManageCatalogs = MembershipRole.canManageCatalogs(role);
     final canLeave = MembershipRole.canLeaveOrganization(role);
@@ -185,15 +189,26 @@ class OrganizationSettingsPage extends StatelessWidget {
           const SizedBox(height: AppSpacing.xl),
           _SettingsSection(
             title: 'General',
-            description:
-                'Datos de la organizacion. La edicion del nombre y del slug '
-                'todavia no esta disponible.',
+            description: canRename
+                ? 'Datos de la organizacion. Como propietario puedes cambiar '
+                      'el nombre; el slug no se modifica.'
+                : 'Datos de la organizacion. Solo el propietario (OWNER) puede '
+                      'cambiar el nombre; el slug no se modifica.',
             children: [
-              _ReadOnlyRow(
-                icon: Icons.badge_outlined,
-                label: 'Nombre',
-                value: organization.name,
-              ),
+              if (canRename)
+                _EditableRow(
+                  icon: Icons.badge_outlined,
+                  label: 'Nombre',
+                  value: organization.name,
+                  actionTooltip: 'Cambiar nombre',
+                  onTap: () => showRenameOrganizationDialog(context),
+                )
+              else
+                _ReadOnlyRow(
+                  icon: Icons.badge_outlined,
+                  label: 'Nombre',
+                  value: organization.name,
+                ),
               _ReadOnlyRow(
                 icon: Icons.link_rounded,
                 label: 'Slug',
@@ -410,7 +425,45 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-/// Dato de la organizacion que todavia no se puede editar desde TeamFlow.
+/// Dato de la organizacion que el usuario actual puede editar.
+///
+/// El valor sale siempre del contexto ya cargado: al confirmarse el cambio se
+/// repinta con el dato nuevo sin recargar la pantalla.
+class _EditableRow extends StatelessWidget {
+  const _EditableRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.actionTooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final String actionTooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = value.trim();
+    final primary = Theme.of(context).colorScheme.primary;
+
+    return ListTile(
+      leading: Icon(icon, color: primary),
+      title: Text(label),
+      subtitle: Text(text.isEmpty ? 'Sin definir' : text),
+      trailing: IconButton(
+        tooltip: actionTooltip,
+        icon: Icon(Icons.edit_outlined, color: primary),
+        onPressed: onTap,
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Dato de la organizacion que el usuario actual no puede editar.
 class _ReadOnlyRow extends StatelessWidget {
   const _ReadOnlyRow({
     required this.icon,
