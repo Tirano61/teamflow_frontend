@@ -71,7 +71,7 @@ Si ya hay una carga en curso, la actualizacion se descarta, salvo `actionResult`
   - Red, timeout o respuesta ilegible: `No pudimos confirmar si la invitacion se rechazo...`. No se reintenta (el rechazo pudo haberse aplicado y repetirlo responderia 400): la actualizacion muestra el estado real. 429 y 5xx: mensaje propio y actualizacion.
 - Una sola respuesta a la vez: mientras se acepta o rechaza una invitacion, `Aceptar` y `Rechazar` quedan deshabilitados en todas las tarjetas (el loading solo en el boton pulsado), y en el selector tampoco se puede cambiar de organizacion (el cambio cerraria la pantalla y se perderia la actualizacion posterior).
 - Antes de enviar el rechazo confirmado se comprueba que la sesion sea la misma y que la invitacion siga pendiente en el contexto.
-- `REJECTED` es un estado propio (`InvitationStatus.rejected`, `Rechazada`) en el listado administrativo de invitaciones enviadas; como `ACCEPTED`, `EXPIRED` y `CANCELLED`, no ofrece `Cancelar`. Un valor desconocido sigue mostrandose como `Desconocida`.
+- `REJECTED` es un estado propio (`InvitationStatus.rejected`, `Rechazada`) en el listado administrativo de invitaciones enviadas; como `ACCEPTED`, `EXPIRED` y `CANCELLED`, no ofrece `Cancelar`. Un valor desconocido sigue mostrandose como `Desconocida`. Limitaciones conocidas del rechazo y del renombrado: [organization-settings.md](organization-settings.md#limitaciones-conocidas).
 
 ## Concurrencia
 
