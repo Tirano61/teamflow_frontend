@@ -59,12 +59,18 @@ import '../../features/discussion_messages/domain/usecases/upload_discussion_mes
 import '../../features/discussion_messages/domain/usecases/update_discussion_message.dart';
 import '../../features/discussion_messages/presentation/bloc/discussion_message_bloc.dart';
 import '../../features/profile/data/datasources/profile_remote_data_source.dart';
+import '../../features/profile/data/datasources/sessions_remote_data_source.dart';
 import '../../features/profile/data/repositories/profile_repository_impl.dart';
+import '../../features/profile/data/repositories/sessions_repository_impl.dart';
 import '../../features/profile/domain/repositories/profile_repository.dart';
+import '../../features/profile/domain/repositories/sessions_repository.dart';
 import '../../features/profile/domain/usecases/change_own_password.dart';
 import '../../features/profile/domain/usecases/check_session_after_password_change.dart';
+import '../../features/profile/domain/usecases/get_active_sessions.dart';
 import '../../features/profile/domain/usecases/get_own_profile.dart';
+import '../../features/profile/domain/usecases/revoke_other_session.dart';
 import '../../features/profile/domain/usecases/update_own_full_name.dart';
+import '../../features/profile/presentation/bloc/active_sessions_bloc.dart';
 import '../../features/profile/presentation/bloc/password_change_bloc.dart';
 import '../../features/profile/presentation/bloc/profile_bloc.dart';
 import '../../features/components/data/datasources/component_remote_data_source.dart';
@@ -469,6 +475,37 @@ Future<void> configureDependencies() async {
     () => PasswordChangeBloc(
       changeOwnPassword: sl<ChangeOwnPassword>(),
       checkSession: sl<CheckSessionAfterPasswordChange>(),
+    ),
+  );
+
+  // `Mis sesiones` (`GET /auth/sessions`, `DELETE /auth/sessions/{id}`).
+  // Global, sin organizationId. Los casos de uso comparan la sesion local
+  // antes y despues de cada request (`AuthRepository.currentSessionId`); el
+  // bloc es una factory con alcance de ruta.
+  sl.registerLazySingleton<SessionsRemoteDataSource>(
+    () => SessionsRemoteDataSourceImpl(restClient: sl<RestClient>()),
+  );
+  sl.registerLazySingleton<SessionsRepository>(
+    () => SessionsRepositoryImpl(
+      remoteDataSource: sl<SessionsRemoteDataSource>(),
+    ),
+  );
+  sl.registerLazySingleton<GetActiveSessions>(
+    () => GetActiveSessions(
+      sessionsRepository: sl<SessionsRepository>(),
+      authRepository: sl<AuthRepository>(),
+    ),
+  );
+  sl.registerLazySingleton<RevokeOtherSession>(
+    () => RevokeOtherSession(
+      sessionsRepository: sl<SessionsRepository>(),
+      authRepository: sl<AuthRepository>(),
+    ),
+  );
+  sl.registerFactory<ActiveSessionsBloc>(
+    () => ActiveSessionsBloc(
+      getActiveSessions: sl<GetActiveSessions>(),
+      revokeOtherSession: sl<RevokeOtherSession>(),
     ),
   );
 

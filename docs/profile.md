@@ -1,6 +1,6 @@
 # Perfil propio y cambio de contrasena en Flutter
 
-`Mi perfil` permite consultar los datos de la cuenta, cambiar el nombre completo y cambiar la contrasena. El contrato HTTP es el del backend: `teamflow_backend/docs/workspace-endpoints.md`, seccion "Perfil propio (/me)" (`GET /me/profile`, `PATCH /me/profile`, `POST /me/password`) y "Rate limiting de autenticacion" (`password-change`).
+`Mi perfil` permite consultar los datos de la cuenta, cambiar el nombre completo, cambiar la contrasena y abrir `Mis sesiones` (sesiones activas propias, ver [active-sessions.md](active-sessions.md)). El contrato HTTP es el del backend: `teamflow_backend/docs/workspace-endpoints.md`, seccion "Perfil propio (/me)" (`GET /me/profile`, `PATCH /me/profile`, `POST /me/password`) y "Rate limiting de autenticacion" (`password-change`).
 
 ## Alcance
 
@@ -12,6 +12,7 @@
 
 - Ruta `/profile` (`AppRoutes.profile`). Es protegida pero no espera una organizacion activa (`waitForWorkspace: false`).
 - Acceso `Mi perfil` (icono de cuenta) en la AppBar del Workspace, del selector de organizaciones posterior al login, del onboarding sin organizacion y del error de contexto. En el Workspace tambien hay una tarjeta `Mi perfil` con el nombre y el correo de `/me/context`.
+- Tarjeta `Sesiones` con el boton `Mis sesiones` (ruta `/profile/sessions`, ver [active-sessions.md](active-sessions.md)).
 - Tras una recarga de Flutter Web en `/profile`, la pila se resuelve como cualquier ruta restaurada: si el destino no es el Workspace (sin organizacion, seleccion), vuelve a `home`.
 
 ## Componentes

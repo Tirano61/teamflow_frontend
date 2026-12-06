@@ -36,6 +36,23 @@ class ApiEndpoints {
       '/auth/password-recovery/reset';
 
   // ---------------------------------------------------------------------------
+  // Sesiones propias (autenticadas, sin organizationId)
+  // ---------------------------------------------------------------------------
+
+  /// `GET /auth/sessions`: sesiones **activas** del usuario autenticado, de la
+  /// usada mas recientemente a la mas antigua. `current` marca la del Access
+  /// Token enviado. Nunca incluye tokens ni hashes.
+  static const String authSessions = '/auth/sessions';
+
+  /// `DELETE /auth/sessions/{sessionId}`: revoca una sesion propia (204 sin
+  /// cuerpo, tambien si ya estaba revocada o vencida). 404 si no existe o es
+  /// de otro usuario (el backend no los distingue). Flutter lo usa solo para
+  /// sesiones de otros dispositivos: la actual se cierra con el logout de
+  /// siempre.
+  static String authSessionById(String sessionId) =>
+      '$authSessions/${Uri.encodeComponent(sessionId)}';
+
+  // ---------------------------------------------------------------------------
   // Globales (autenticados, sin organizationId)
   // ---------------------------------------------------------------------------
 
