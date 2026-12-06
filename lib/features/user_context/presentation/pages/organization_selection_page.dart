@@ -111,8 +111,16 @@ class _OrganizationSelectionViewState
 
     // Mientras se recarga `/me/context` (por ejemplo tras crear una
     // organizacion) la lista todavia es la vieja: elegir ahora competiria con
-    // la organizacion que esta por quedar activa.
-    final isRefreshingContext = authState.isUserContextLoading;
+    // la organizacion que esta por quedar activa. Tampoco se cambia de
+    // organizacion mientras se acepta o rechaza una invitacion: el cambio
+    // cierra esta pantalla y su bloc, y el resultado (y la actualizacion de
+    // las invitaciones que pide) se perderia.
+    final isRespondingInvitation = context
+        .select<OrganizationInvitationBloc, bool>(
+          (bloc) => bloc.state.isResponding,
+        );
+    final isRefreshingContext =
+        authState.isUserContextLoading || isRespondingInvitation;
 
     // Solo se marca una organizacion activa en el cambio desde el Workspace:
     // despues del login todavia no hay ninguna elegida.

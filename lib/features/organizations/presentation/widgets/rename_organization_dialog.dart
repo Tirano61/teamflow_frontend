@@ -50,6 +50,8 @@ class _RenameOrganizationDialog extends StatefulWidget {
 }
 
 class _RenameOrganizationDialogState extends State<_RenameOrganizationDialog> {
+  static const double _dialogContentWidth = 420;
+
   late final TextEditingController _nameController;
 
   /// Organizacion y sesion para las que se abrio el formulario. Solo se usan
@@ -174,13 +176,19 @@ class _RenameOrganizationDialogState extends State<_RenameOrganizationDialog> {
           child: AlertDialog(
             scrollable: true,
             title: const Text('Cambiar nombre'),
-            content: _RenameForm(
-              controller: _nameController,
-              organization: organization,
-              renameState: renameState,
-              isEdited: _isEdited,
-              onChanged: (_) => setState(() => _isEdited = true),
-              onSubmitted: _submit,
+            // Ancho fijo: sin el, `AlertDialog` toma el ancho intrinseco del
+            // campo y el dialogo crece con cada letra de un nombre largo. En
+            // pantallas angostas los margenes del dialogo lo achican.
+            content: SizedBox(
+              width: _dialogContentWidth,
+              child: _RenameForm(
+                controller: _nameController,
+                organization: organization,
+                renameState: renameState,
+                isEdited: _isEdited,
+                onChanged: (_) => setState(() => _isEdited = true),
+                onSubmitted: _submit,
+              ),
             ),
             actions: [
               TextButton(
