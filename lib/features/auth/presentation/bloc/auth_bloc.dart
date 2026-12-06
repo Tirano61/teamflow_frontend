@@ -55,6 +55,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // registra solo el evento base para no ejecutar el handler dos veces.
     on<AuthUserContextRefreshRequested>(_onUserContextRefreshRequested);
     on<AuthUserContextSyncRequested>(_onUserContextSyncRequested);
+    on<AuthOrganizationRenamed>(_onOrganizationRenamed);
+    on<AuthPendingInvitationRejected>(_onPendingInvitationRejected);
     on<AuthSessionRequiredDetected>(_onSessionRequiredDetected);
     on<AuthSessionExpiredDetected>(_onSessionExpiredDetected);
     on<AuthSessionEndedElsewhereDetected>(_onSessionEndedElsewhereDetected);
@@ -123,6 +125,21 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   /// distintas. Las secciones son cortas (memoria y almacenamiento local),
   /// nunca incluyen requests al backend y no se anidan.
   Future<void> _organizationMutationTail = Future<void>.value();
+
+  /// Hay que volver a pedir `/me/context` cuando termine la carga en curso.
+  ///
+  /// Lo marca una accion del usuario (renombrar, rechazar, un fallo al
+  /// responder una invitacion) que termino mientras otra carga estaba en
+  /// vuelo: esa carga pudo salir antes de la accion y no reflejarla. Es una
+  /// sola marca, no una cola: varias acciones seguidas piden una sola carga.
+  bool _isFollowUpSyncQueued = false;
+
+  /// Numero de la ultima carga de `/me/context` iniciada cuando se aplico en
+  /// memoria un cambio confirmado por el backend (renombrado, rechazo). Una
+  /// actualizacion en segundo plano con numero menor o igual pudo leer el
+  /// contexto antes del cambio: no se aplica para no volver a mostrar el dato
+  /// viejo, y la actualizacion de seguimiento trae el dato real.
+  int _locallyAppliedChangeSequence = 0;
 
   /// Minimo entre actualizaciones disparadas al volver a primer plano: en
   /// Android las notificaciones, los dialogos del sistema o alternar apps
@@ -536,10 +553,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthUserContextSyncRequested event,
     Emitter<AuthState> emit,
   ) async {
-    if (!state.isAuthenticated ||
-        _isLoggingOut ||
-        state.isUserContextBusy ||
-        !_isSyncDue(event.trigger)) {
+    if (!state.isAuthenticated || _isLoggingOut) {
+      return;
+    }
+
+    if (state.isUserContextBusy) {
+      // La carga en curso pudo empezar antes de la accion: en vez de
+      // descartar el pedido, se repite una vez al terminar (ver `onChange`).
+      if (event.trigger == UserContextSyncTrigger.actionResult) {
+        _isFollowUpSyncQueued = true;
+      }
+      return;
+    }
+
+    if (!_isSyncDue(event.trigger)) {
       return;
     }
 
@@ -559,8 +586,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     // Una recarga posterior (por ejemplo, despues de aceptar una invitacion)
-    // trae datos mas nuevos: esta respuesta se descarta.
-    if (load.sequence != _contextRequestSequence) {
+    // trae datos mas nuevos, o la carga salio antes de un cambio ya aplicado
+    // en memoria (renombrado, rechazo): esta respuesta se descarta.
+    if (load.sequence != _contextRequestSequence ||
+        _predatesLocalChange(load)) {
       emit(state.copyWith(isUserContextSyncing: false));
       return;
     }
@@ -603,7 +632,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         return;
       }
 
-      if (load.sequence != _contextRequestSequence) {
+      if (load.sequence != _contextRequestSequence ||
+          _predatesLocalChange(load)) {
         emit(state.copyWith(isUserContextSyncing: false));
         return;
       }
@@ -651,6 +681,123 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     });
   }
 
+  /// Aplica en memoria un renombrado confirmado por el backend.
+  ///
+  /// - Solo si el evento es de la sesion actual: una respuesta tardia de una
+  ///   sesion anterior (o de otra cuenta) no toca nada.
+  /// - Busca la organizacion por el `id` de la respuesta: si ya no esta en el
+  ///   contexto (suspendida, abandonada, eliminada) no se agrega.
+  /// - No cambia `activeOrganizationId` ni `workspaceResetVersion`: el
+  ///   Workspace y sus blocs siguen en pantalla con el nombre nuevo.
+  /// - Despues pide `/me/context` para confirmar (y corregir si hiciera
+  ///   falta) con los datos del backend.
+  Future<void> _onOrganizationRenamed(
+    AuthOrganizationRenamed event,
+    Emitter<AuthState> emit,
+  ) async {
+    if (!_isCurrentSession(event.sessionId)) {
+      return;
+    }
+
+    await _runOrganizationMutation(() async {
+      if (!_isCurrentSession(event.sessionId)) {
+        return;
+      }
+
+      final updated = state.userContext?.withOrganizationRenamed(
+        event.organizationId,
+        event.name,
+      );
+      if (updated == null) {
+        return;
+      }
+
+      _locallyAppliedChangeSequence = _contextRequestSequence;
+      emit(state.copyWith(userContext: updated));
+    });
+
+    _requestFollowUpSync();
+  }
+
+  /// Aplica en memoria un rechazo de invitacion confirmado por el backend.
+  ///
+  /// Quita la invitacion de las pendientes (lista y contador). No agrega
+  /// organizaciones ni toca la organizacion activa. Mismas garantias de sesion
+  /// y misma confirmacion posterior que [_onOrganizationRenamed].
+  Future<void> _onPendingInvitationRejected(
+    AuthPendingInvitationRejected event,
+    Emitter<AuthState> emit,
+  ) async {
+    if (!_isCurrentSession(event.sessionId)) {
+      return;
+    }
+
+    await _runOrganizationMutation(() async {
+      if (!_isCurrentSession(event.sessionId)) {
+        return;
+      }
+
+      final updated = state.userContext?.withoutPendingInvitation(
+        event.invitationId,
+      );
+      if (updated == null) {
+        return;
+      }
+
+      _locallyAppliedChangeSequence = _contextRequestSequence;
+      emit(state.copyWith(userContext: updated));
+    });
+
+    _requestFollowUpSync();
+  }
+
+  /// [sessionId] es el de la sesion autenticada actual y no hay un logout en
+  /// curso.
+  bool _isCurrentSession(String sessionId) {
+    final id = sessionId.trim();
+    return id.isNotEmpty &&
+        !_isLoggingOut &&
+        state.isAuthenticated &&
+        state.session?.sessionId == id;
+  }
+
+  /// Pide `/me/context` despues de una accion del usuario. Si ya hay una
+  /// carga en curso, se repite una vez al terminar (ver [onChange]).
+  void _requestFollowUpSync() {
+    if (!state.isAuthenticated || _isLoggingOut) {
+      return;
+    }
+
+    add(
+      const AuthUserContextSyncRequested(UserContextSyncTrigger.actionResult),
+    );
+  }
+
+  /// La carga empezo antes de un cambio ya aplicado en memoria.
+  bool _predatesLocalChange(_UserContextLoad load) =>
+      load.sequence <= _locallyAppliedChangeSequence;
+
+  /// Lanza la actualizacion encolada cuando termina la carga de
+  /// `/me/context` que estaba en curso (cualquiera sea su resultado).
+  @override
+  void onChange(Change<AuthState> change) {
+    super.onChange(change);
+
+    final loadFinished =
+        change.currentState.isUserContextBusy &&
+        !change.nextState.isUserContextBusy;
+    if (!_isFollowUpSyncQueued || !loadFinished) {
+      return;
+    }
+
+    _isFollowUpSyncQueued = false;
+    if (change.nextState.isAuthenticated && !_isLoggingOut) {
+      add(
+        const AuthUserContextSyncRequested(UserContextSyncTrigger.actionResult),
+      );
+    }
+  }
+
   /// Limita las actualizaciones en segundo plano segun su motivo. Cuenta
   /// cualquier carga anterior de `/me/context` (arranque, login, recarga o
   /// actualizacion), haya terminado bien o no.
@@ -658,6 +805,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final Duration minimumInterval;
     switch (trigger) {
       case UserContextSyncTrigger.manual:
+      case UserContextSyncTrigger.actionResult:
         return true;
       case UserContextSyncTrigger.appResumed:
         minimumInterval = _resumeSyncInterval;
@@ -824,8 +972,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     bool preserveOrganizationPreference = false,
   }) async {
     // Toda carga de `/me/context` en curso queda descartada: era de esta
-    // sesion y no puede restaurar su contexto despues de cerrarla.
+    // sesion y no puede restaurar su contexto despues de cerrarla. Tampoco
+    // queda pendiente ninguna actualizacion pedida por esta sesion.
     _sessionGeneration++;
+    _isFollowUpSyncQueued = false;
 
     // En la cola: si se estaba aplicando un contexto, termina antes y este
     // borrado queda como ultima palabra.
