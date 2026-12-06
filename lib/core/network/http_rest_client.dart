@@ -347,7 +347,8 @@ class HttpRestClient implements RestClient {
     'me',
   ];
 
-  /// Rutas de `/auth` que requieren Access Token (hoy Flutter no las usa).
+  /// Rutas de `/auth` que requieren Access Token. Flutter usa `auth/sessions`
+  /// (listado y revocacion de sesiones propias, en `Mis sesiones`).
   static const List<String> _protectedAuthPaths = <String>[
     'auth/sessions',
     'auth/logout-all',
