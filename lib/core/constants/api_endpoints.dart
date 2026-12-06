@@ -86,6 +86,13 @@ class ApiEndpoints {
   static String organizationInvitationAccept(String token) =>
       '$organizationInvitations/${Uri.encodeComponent(token)}/accept';
 
+  /// `POST /organization-invitations/{token}/reject`.
+  ///
+  /// Solo el destinatario de la invitacion puede rechazarla (`PENDING ->
+  /// REJECTED`). Sin body; no crea ni modifica memberships.
+  static String organizationInvitationReject(String token) =>
+      '$organizationInvitations/${Uri.encodeComponent(token)}/reject';
+
   // ---------------------------------------------------------------------------
   // Base tenant
   // ---------------------------------------------------------------------------
@@ -97,6 +104,10 @@ class ApiEndpoints {
   static const String organizations = '/organizations';
 
   /// `/organizations/{organizationId}`
+  ///
+  /// `PATCH` renombra la organizacion (body `{ "name" }`, 200 con
+  /// `id`, `name`, `slug` y `role`). Solo el `OWNER` con membership `ACTIVE`;
+  /// el slug no cambia.
   ///
   /// `DELETE` elimina definitivamente la organizacion (204, sin body). Solo
   /// el `OWNER` con una SecurityVerification `DELETE_ORGANIZATION` ya
