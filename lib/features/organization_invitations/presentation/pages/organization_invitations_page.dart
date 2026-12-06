@@ -267,6 +267,9 @@ class _InvitationCard extends StatelessWidget {
         return [
           _InvitationDetailLine(text: 'Aceptada el ${_formatDate(acceptedAt)}'),
         ];
+      // Sin fecha propia: el backend no tiene `rejectedAt` (el rechazo solo
+      // queda en `updatedAt`, que este listado no usa).
+      case InvitationStatus.rejected:
       case InvitationStatus.cancelled:
       case InvitationStatus.unknown:
         return const [];
@@ -367,6 +370,7 @@ class _InvitationStatusChip extends StatelessWidget {
     final accent = switch (status) {
       InvitationStatus.pending => AppColors.warning,
       InvitationStatus.accepted => AppColors.success,
+      InvitationStatus.rejected => AppColors.textSecondary,
       InvitationStatus.expired => AppColors.textMuted,
       InvitationStatus.cancelled => AppColors.error,
       InvitationStatus.unknown => theme.colorScheme.outline,

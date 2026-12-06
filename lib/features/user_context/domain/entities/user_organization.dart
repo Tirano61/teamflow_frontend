@@ -14,6 +14,18 @@ class UserOrganization {
   final String role;
   final DateTime? joinedAt;
 
+  /// Copia con otro [name]. El resto (id, slug, rol, fecha de ingreso) no
+  /// cambia al renombrar una organizacion.
+  UserOrganization copyWithName(String name) {
+    return UserOrganization(
+      id: id,
+      name: name,
+      slug: slug,
+      role: role,
+      joinedAt: joinedAt,
+    );
+  }
+
   /// Nombre visible de la organizacion.
   ///
   /// Cae al slug cuando la organizacion no tiene nombre cargado. Puede quedar

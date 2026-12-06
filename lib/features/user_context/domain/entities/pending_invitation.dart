@@ -1,6 +1,6 @@
-/// Invitacion pendiente de aceptar por el usuario autenticado.
+/// Invitacion pendiente de respuesta por el usuario autenticado.
 ///
-/// En este paso solo se transporta: aceptar/rechazar se implementa despues.
+/// Se acepta o se rechaza con su [token] desde `PendingInvitationsSection`.
 class PendingInvitation {
   const PendingInvitation({
     required this.invitationId,

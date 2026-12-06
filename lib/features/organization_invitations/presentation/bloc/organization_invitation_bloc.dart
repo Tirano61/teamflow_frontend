@@ -8,15 +8,17 @@ import '../../../users/domain/entities/user_search_result.dart';
 import '../../../users/domain/usecases/search_users.dart';
 import '../../domain/entities/invitation_status.dart';
 import '../../domain/entities/organization_invitation.dart';
+import '../../domain/entities/rejected_invitation.dart';
 import '../../domain/usecases/accept_organization_invitation.dart';
 import '../../domain/usecases/cancel_organization_invitation.dart';
 import '../../domain/usecases/create_organization_invitation.dart';
 import '../../domain/usecases/get_organization_invitations.dart';
+import '../../domain/usecases/reject_organization_invitation.dart';
 import 'organization_invitation_event.dart';
 import 'organization_invitation_state.dart';
 
-/// Invitaciones de organizacion: aceptar una recibida, crear una nueva y
-/// administrar las enviadas por la organizacion activa.
+/// Invitaciones de organizacion: aceptar o rechazar una recibida, crear una
+/// nueva y administrar las enviadas por la organizacion activa.
 ///
 /// No recarga `/me/context` ni decide navegacion: solo reporta el resultado de
 /// cada request. La UI traduce ese resultado en un refresh del contexto
@@ -32,17 +34,20 @@ class OrganizationInvitationBloc
     extends Bloc<OrganizationInvitationEvent, OrganizationInvitationState> {
   OrganizationInvitationBloc({
     required AcceptOrganizationInvitation acceptOrganizationInvitation,
+    required RejectOrganizationInvitation rejectOrganizationInvitation,
     required SearchUsers searchUsers,
     required CreateOrganizationInvitation createOrganizationInvitation,
     required GetOrganizationInvitations getOrganizationInvitations,
     required CancelOrganizationInvitation cancelOrganizationInvitation,
   }) : _acceptOrganizationInvitation = acceptOrganizationInvitation,
+       _rejectOrganizationInvitation = rejectOrganizationInvitation,
        _searchUsers = searchUsers,
        _createOrganizationInvitation = createOrganizationInvitation,
        _getOrganizationInvitations = getOrganizationInvitations,
        _cancelOrganizationInvitation = cancelOrganizationInvitation,
        super(const OrganizationInvitationState()) {
     on<AcceptOrganizationInvitationRequested>(_onAcceptRequested);
+    on<RejectOrganizationInvitationRequested>(_onRejectRequested);
     on<InvitationUserSearchQueryChanged>(
       _onSearchQueryChanged,
       transformer: _debounce(searchDebounce),
@@ -56,6 +61,7 @@ class OrganizationInvitationBloc
   }
 
   final AcceptOrganizationInvitation _acceptOrganizationInvitation;
+  final RejectOrganizationInvitation _rejectOrganizationInvitation;
   final SearchUsers _searchUsers;
   final CreateOrganizationInvitation _createOrganizationInvitation;
   final GetOrganizationInvitations _getOrganizationInvitations;
@@ -76,9 +82,10 @@ class OrganizationInvitationBloc
     AcceptOrganizationInvitationRequested event,
     Emitter<OrganizationInvitationState> emit,
   ) async {
-    // Una sola aceptacion a la vez: evita el doble submit sobre la misma
-    // invitacion y aceptar dos invitaciones en paralelo.
-    if (state.isAccepting) {
+    // Una sola respuesta a la vez: evita el doble submit sobre la misma
+    // invitacion, aceptar dos invitaciones en paralelo y aceptar una que se
+    // esta rechazando.
+    if (state.isResponding) {
       return;
     }
 
@@ -112,6 +119,68 @@ class OrganizationInvitationBloc
         ),
       );
     }
+  }
+
+  /// Rechazo de una invitacion recibida.
+  ///
+  /// No reintenta: si la respuesta no llega (red, timeout) el rechazo pudo
+  /// haberse aplicado igual, y repetirlo responderia 400. El estado real lo
+  /// resuelve la actualizacion de `/me/context` que pide la UI al terminar.
+  Future<void> _onRejectRequested(
+    RejectOrganizationInvitationRequested event,
+    Emitter<OrganizationInvitationState> emit,
+  ) async {
+    if (state.isResponding) {
+      return;
+    }
+
+    final token = event.token.trim();
+
+    emit(
+      state.copyWith(
+        status: OrganizationInvitationStatus.rejecting,
+        processingToken: token,
+        processingSessionId: event.sessionId.trim(),
+        clearRejectedInvitation: true,
+        errorMessage: '',
+      ),
+    );
+
+    final result = await _rejectOrganizationInvitation(token: token);
+
+    if (result is Success<RejectedInvitation>) {
+      emit(
+        state.copyWith(
+          status: OrganizationInvitationStatus.rejected,
+          rejectedInvitation: result.data,
+          errorMessage: '',
+        ),
+      );
+      return;
+    }
+
+    if (result is FailureResult<RejectedInvitation>) {
+      emit(
+        state.copyWith(
+          status: OrganizationInvitationStatus.error,
+          errorMessage: _rejectFailureMessage(result.failure),
+        ),
+      );
+    }
+  }
+
+  /// Texto para un rechazo fallido.
+  ///
+  /// Sin respuesta del backend (red, timeout) o con una respuesta ilegible no
+  /// se sabe si el rechazo ocurrio: se dice eso, no que fallo. El detalle
+  /// tecnico del cliente HTTP no se muestra.
+  String _rejectFailureMessage(Failure failure) {
+    if (failure is NetworkFailure || failure is ParsingFailure) {
+      return 'No pudimos confirmar si la invitacion se rechazo. Estamos '
+          'actualizando tus invitaciones para mostrar su estado real.';
+    }
+
+    return failure.message;
   }
 
   Future<void> _onSearchQueryChanged(

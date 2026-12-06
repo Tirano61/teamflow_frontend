@@ -25,6 +25,20 @@ class OrganizationRepositoryImpl implements OrganizationRepository {
   }
 
   @override
+  Future<Result<Organization>> renameActiveOrganization({
+    required String name,
+  }) async {
+    try {
+      final model = await _remoteDataSource.renameActiveOrganization(
+        name: name,
+      );
+      return Success<Organization>(model.toEntity());
+    } catch (error) {
+      return FailureResult<Organization>(mapExceptionToFailure(error));
+    }
+  }
+
+  @override
   Future<Result<RequestedSecurityVerification>>
   requestOrganizationDeletionCode() async {
     try {

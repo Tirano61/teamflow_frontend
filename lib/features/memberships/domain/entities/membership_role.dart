@@ -143,6 +143,16 @@ enum MembershipRole {
     return actorRole.trim().toUpperCase() == ownerApiValue;
   }
 
+  /// [actorRole] puede renombrar la organizacion activa
+  /// (`PATCH /organizations/{organizationId}`).
+  ///
+  /// Solo `OWNER`, como en el backend (`ADMIN`, `DEVELOPER` y `MEMBER`
+  /// reciben 403). La membership `ACTIVE` la garantiza `/me/context`, que solo
+  /// lista memberships activas. Es control visual: decide el backend.
+  static bool canRenameOrganization(String actorRole) {
+    return actorRole.trim().toUpperCase() == ownerApiValue;
+  }
+
   /// [actorRole] puede suspender o reactivar un miembro cuyo rol actual es
   /// [targetRole] (`POST .../suspend` y `POST .../reactivate`).
   ///

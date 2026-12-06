@@ -4,9 +4,12 @@ import '../../../../core/network/rest_client.dart';
 import '../../../../core/organization/organization_context.dart';
 import '../../domain/entities/organization_invitation_role.dart';
 import '../models/organization_invitation_model.dart';
+import '../models/rejected_invitation_model.dart';
 
 abstract class OrganizationInvitationRemoteDataSource {
   Future<void> acceptInvitation({required String token});
+
+  Future<RejectedInvitationModel> rejectInvitation({required String token});
 
   Future<void> createInvitation({
     required String userId,
@@ -21,8 +24,8 @@ abstract class OrganizationInvitationRemoteDataSource {
 /// Invitaciones de organizacion.
 ///
 /// Convive con dos familias de endpoints:
-/// - `POST /organization-invitations/{token}/accept`: global, la organizacion
-///   la determina la propia invitacion.
+/// - `POST /organization-invitations/{token}/accept` y `.../reject`: globales,
+///   la organizacion la determina la propia invitacion.
 /// - `POST /organizations/{organizationId}/invitations`: tenant, el
 ///   `organizationId` se resuelve contra `OrganizationContext` en cada
 ///   request.
@@ -75,6 +78,48 @@ class OrganizationInvitationRemoteDataSourceImpl
       );
     } on HttpStatusException catch (error) {
       throw _translateAcceptFailure(error);
+    }
+  }
+
+  /// `POST /organization-invitations/{token}/reject`.
+  ///
+  /// Sin body. Exito: `201` con `invitationId`, `organizationId` y `status`
+  /// (`REJECTED`). El token viaja solo en el path de esta request: no se
+  /// registra en logs ni se incluye en los mensajes de error.
+  @override
+  Future<RejectedInvitationModel> rejectInvitation({
+    required String token,
+  }) async {
+    final normalizedToken = token.trim();
+    if (normalizedToken.isEmpty) {
+      throw const ValidationException(
+        'La invitacion no incluye un token valido. Actualiza tus invitaciones '
+        'e intentalo de nuevo.',
+      );
+    }
+
+    try {
+      final response = await _restClient.post<Object?>(
+        ApiEndpoints.organizationInvitationReject(normalizedToken),
+      );
+
+      final payload = response.data;
+      if (payload is! Map<String, dynamic>) {
+        throw const DataParsingException(
+          'La respuesta del rechazo de la invitacion no tiene el formato '
+          'esperado.',
+        );
+      }
+
+      return RejectedInvitationModel.fromJson(payload);
+    } on PermissionDeniedException {
+      // El 403 de este endpoint es siempre el destinatario: la invitacion es
+      // de otro usuario (por ejemplo, despues de un cambio de cuenta).
+      throw const PermissionDeniedException(
+        'Esta invitacion no esta dirigida a tu cuenta.',
+      );
+    } on HttpStatusException catch (error) {
+      throw _translateRejectFailure(error);
     }
   }
 
@@ -250,6 +295,64 @@ class OrganizationInvitationRemoteDataSourceImpl
 
     if (message.contains('already belongs')) {
       return const ValidationException('Ya perteneces a esta organizacion.');
+    }
+
+    return error;
+  }
+
+  /// Traduce los errores de `rejectInvitation` en el backend.
+  ///
+  /// Reglas y mensajes documentados (los mismos de la aceptacion):
+  /// - 404 `Invitation not found`;
+  /// - 400 `Invitation is not pending` (aceptada, rechazada, cancelada o
+  ///   vencida; tambien un rechazo repetido) o `Invitation has expired`.
+  ///
+  /// En todos los casos la invitacion ya no es accionable: quien llama
+  /// actualiza `/me/context`. 429 y 5xx no dicen si el rechazo ocurrio; se
+  /// propagan con un texto propio y conservan su `statusCode`.
+  DataException _translateRejectFailure(HttpStatusException error) {
+    if (error.statusCode == 404) {
+      return const ValidationException(
+        'La invitacion ya no existe. Puede que la hayan cancelado.',
+      );
+    }
+
+    if (error.statusCode == 400) {
+      final message = error.message.toLowerCase();
+
+      if (message.contains('expired')) {
+        return const ValidationException('La invitacion ya vencio.');
+      }
+
+      if (message.contains('not pending')) {
+        return const ValidationException(
+          'La invitacion ya no esta pendiente: fue aceptada, rechazada o '
+          'cancelada, quizas desde otro dispositivo.',
+        );
+      }
+
+      return const ValidationException(
+        'No se pudo rechazar la invitacion: la solicitud no es valida.',
+      );
+    }
+
+    if (error.statusCode == 429) {
+      return HttpStatusException(
+        statusCode: 429,
+        message:
+            'Demasiados intentos. Espera unos instantes y vuelve a '
+            'intentarlo.',
+        retryAfter: error.retryAfter,
+      );
+    }
+
+    if (error.statusCode >= 500) {
+      return HttpStatusException(
+        statusCode: error.statusCode,
+        message:
+            'El servidor no pudo confirmar el rechazo. Revisa tus '
+            'invitaciones antes de volver a intentarlo.',
+      );
     }
 
     return error;

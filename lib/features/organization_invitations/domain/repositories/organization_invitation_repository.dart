@@ -1,6 +1,7 @@
 import '../../../../core/error/result.dart';
 import '../entities/organization_invitation.dart';
 import '../entities/organization_invitation_role.dart';
+import '../entities/rejected_invitation.dart';
 
 abstract class OrganizationInvitationRepository {
   /// Acepta una invitacion pendiente
@@ -10,6 +11,13 @@ abstract class OrganizationInvitationRepository {
   /// `PendingInvitation` de `GET /me/context`: no hace falta una entidad
   /// propia de invitacion en esta feature.
   Future<Result<void>> acceptInvitation({required String token});
+
+  /// Rechaza una invitacion pendiente dirigida al usuario autenticado
+  /// (`POST /organization-invitations/{token}/reject`).
+  ///
+  /// Usa el mismo `token` que la aceptacion. No crea ni modifica memberships
+  /// y no cambia la organizacion activa.
+  Future<Result<RejectedInvitation>> rejectInvitation({required String token});
 
   /// Invita a un usuario registrado a la organizacion activa
   /// (`POST /organizations/{organizationId}/invitations`).
@@ -28,8 +36,8 @@ abstract class OrganizationInvitationRepository {
   /// Invitaciones enviadas por la organizacion activa
   /// (`GET /organizations/{organizationId}/invitations`).
   ///
-  /// Devuelve todos los estados (`PENDING`, `ACCEPTED`, `EXPIRED`,
-  /// `CANCELLED`), mas recientes primero. La organizacion la resuelve el
+  /// Devuelve todos los estados (`PENDING`, `ACCEPTED`, `REJECTED`,
+  /// `EXPIRED`, `CANCELLED`), mas recientes primero. La organizacion la resuelve el
   /// datasource contra `OrganizationContext`: no se pasa desde la UI.
   Future<Result<List<OrganizationInvitation>>> getInvitations();
 

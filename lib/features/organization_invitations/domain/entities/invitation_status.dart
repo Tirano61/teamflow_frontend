@@ -4,11 +4,16 @@
 /// Es el estado del recurso, no el de una request: el estado de los flujos de
 /// pantalla vive en `OrganizationInvitationState`.
 ///
+/// [rejected] es el rechazo del destinatario
+/// (`POST /organization-invitations/{token}/reject`): un estado final, igual
+/// que [accepted], [expired] y [cancelled].
+///
 /// [unknown] cubre cualquier valor que el backend agregue mas adelante: la
 /// pantalla lo pinta como estado desconocido en vez de romper el listado.
 enum InvitationStatus {
   pending('PENDING', 'Pendiente'),
   accepted('ACCEPTED', 'Aceptada'),
+  rejected('REJECTED', 'Rechazada'),
   expired('EXPIRED', 'Vencida'),
   cancelled('CANCELLED', 'Cancelada'),
   unknown('', 'Desconocida');
