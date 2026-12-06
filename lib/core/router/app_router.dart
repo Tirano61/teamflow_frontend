@@ -25,9 +25,12 @@ import '../../features/organization_invitations/presentation/pages/invite_member
 import '../../features/organization_invitations/presentation/pages/organization_invitations_page.dart';
 import '../../features/organizations/presentation/bloc/organization_deletion_bloc.dart';
 import '../../features/organizations/presentation/pages/organization_settings_page.dart';
+import '../../features/profile/presentation/bloc/active_sessions_bloc.dart';
+import '../../features/profile/presentation/bloc/active_sessions_event.dart';
 import '../../features/profile/presentation/bloc/password_change_bloc.dart';
 import '../../features/profile/presentation/bloc/profile_bloc.dart';
 import '../../features/profile/presentation/bloc/profile_event.dart';
+import '../../features/profile/presentation/pages/active_sessions_page.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
 import '../../features/share_intent/presentation/pages/share_intent_compose_page.dart';
 import '../../features/share_intent/presentation/pages/share_intent_route_args.dart';
@@ -84,6 +87,9 @@ class AppRoutes {
   /// `Mi perfil`: datos propios, nombre y contrasena. Es global (no depende
   /// de la organizacion activa).
   static const String profile = '/profile';
+
+  /// `Mis sesiones` (desde `Mi perfil`): sesiones activas propias. Global.
+  static const String profileSessions = '/profile/sessions';
 }
 
 class AppRouter {
@@ -311,6 +317,20 @@ class AppRouter {
               ),
             ],
             child: const ProfilePage(),
+          ),
+        );
+      case AppRoutes.profileSessions:
+        // Global como el perfil: no espera organizacion activa ni crea blocs
+        // tenant. El bloc vive lo que dura la ruta; al cerrar la sesion (o
+        // cambiar de cuenta) la pila se reinicia y se descarta.
+        return _buildProtectedRoute(
+          settings: settings,
+          waitForWorkspace: false,
+          builder: (_) => BlocProvider<ActiveSessionsBloc>(
+            create: (_) =>
+                sl<ActiveSessionsBloc>()
+                  ..add(const ActiveSessionsLoadRequested()),
+            child: const ActiveSessionsPage(),
           ),
         );
       case AppRoutes.home:

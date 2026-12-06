@@ -16,8 +16,8 @@ import '../widgets/full_name_section.dart';
 import '../widgets/password_change_section.dart';
 import '../widgets/profile_notice.dart';
 
-/// `Mi perfil`: datos de la cuenta, edicion del nombre y cambio de
-/// contrasena.
+/// `Mi perfil`: datos de la cuenta, edicion del nombre, cambio de
+/// contrasena y acceso a `Mis sesiones`.
 ///
 /// Es global: funciona con o sin organizacion activa y no usa
 /// `organizationId`. Los blocs viven lo que dura la ruta.
@@ -144,11 +144,45 @@ class _ProfileBody extends StatelessWidget {
                   title: 'Contraseña',
                   child: PasswordChangeSection(),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                const _ProfileSection(
+                  title: 'Sesiones',
+                  child: _SessionsEntry(),
+                ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Acceso a `Mis sesiones`.
+class _SessionsEntry extends StatelessWidget {
+  const _SessionsEntry();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Revisa en qué dispositivos y navegadores está abierta tu cuenta y '
+          'cierra las sesiones que no reconozcas.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton.icon(
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRoutes.profileSessions),
+            icon: const Icon(Icons.devices_outlined, size: 18),
+            label: const Text('Mis sesiones'),
+          ),
+        ),
+      ],
     );
   }
 }
