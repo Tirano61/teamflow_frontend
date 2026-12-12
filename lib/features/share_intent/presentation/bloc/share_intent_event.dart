@@ -37,10 +37,22 @@ class ShareIntentMediaReceivedEvent extends ShareIntentEvent {
   final String origin;
 }
 
+/// Empieza un recorrido nuevo del selector: descarta las paginas cargadas y
+/// pide la primera (sin cursor). Tambien es el reintento de una primera pagina
+/// fallida.
 class ShareIntentLoadDiscussionsEvent extends ShareIntentEvent {
   const ShareIntentLoadDiscussionsEvent({this.preferredDiscussionId});
 
+  /// Discussion abierta al llegar el contenido: se preselecciona si sigue
+  /// accesible en la organizacion activa y el usuario no eligio otra.
   final String? preferredDiscussionId;
+}
+
+/// Pide la pagina siguiente del recorrido vigente con su `nextCursor`, o
+/// reintenta la que fallo. Se ignora si no hay mas paginas o ya hay una en
+/// curso.
+class ShareIntentLoadMoreDiscussionsEvent extends ShareIntentEvent {
+  const ShareIntentLoadMoreDiscussionsEvent();
 }
 
 class ShareIntentSearchChangedEvent extends ShareIntentEvent {
@@ -49,6 +61,8 @@ class ShareIntentSearchChangedEvent extends ShareIntentEvent {
   final String query;
 }
 
+/// Eleccion del usuario. Solo se acepta una discussion del recorrido vigente
+/// (la organizacion activa); `null` quita la seleccion.
 class ShareIntentDiscussionSelectedEvent extends ShareIntentEvent {
   const ShareIntentDiscussionSelectedEvent(this.discussionId);
 

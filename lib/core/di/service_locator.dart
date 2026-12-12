@@ -827,6 +827,7 @@ Future<void> configureDependencies() async {
     () => ShareIntentBloc(
       shareIntentDataSource: sl<ShareIntentDataSource>(),
       getDiscussions: sl<GetDiscussions>(),
+      getDiscussion: sl<GetDiscussion>(),
       uploadAttachment: sl<UploadDiscussionMessageAttachment>(),
     ),
   );
