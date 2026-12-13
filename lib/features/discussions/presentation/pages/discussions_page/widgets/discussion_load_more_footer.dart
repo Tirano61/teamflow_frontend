@@ -6,15 +6,39 @@ import '../../../bloc/discussion_state.dart';
 /// Pie de un listado paginado: indicador mientras llega la pagina siguiente,
 /// reintento si fallo, o accion para pedirla si todavia no se pidio.
 class DiscussionLoadMoreFooter extends StatelessWidget {
-  const DiscussionLoadMoreFooter({
-    required this.state,
+  /// Pie del tablero, a partir de su [DiscussionState].
+  DiscussionLoadMoreFooter({
+    required DiscussionState state,
     required this.onLoadMore,
+    this.progressLabel,
+    super.key,
+  }) : isLoading = state.isLoadingNextPage,
+       hasError = state.nextPageErrorMessage.isNotEmpty,
+       hasNextPage = state.hasNextPage,
+       errorMessage = null;
+
+  /// Pie de otro listado paginado de discussions (por ejemplo, el selector al
+  /// compartir contenido), con su propio estado de paginacion.
+  const DiscussionLoadMoreFooter.values({
+    required this.isLoading,
+    required this.hasError,
+    required this.hasNextPage,
+    required this.onLoadMore,
+    this.errorMessage,
     this.progressLabel,
     super.key,
   });
 
-  final DiscussionState state;
+  /// Pagina siguiente en curso.
+  final bool isLoading;
+
+  /// La ultima pagina siguiente fallo.
+  final bool hasError;
+  final bool hasNextPage;
   final VoidCallback onLoadMore;
+
+  /// Detalle del error; sin el se muestra un texto generico.
+  final String? errorMessage;
 
   /// Cuantas hay cargadas respecto del total (columnas del kanban).
   final String? progressLabel;
@@ -29,18 +53,18 @@ class DiscussionLoadMoreFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Widget content;
-    if (state.isLoadingNextPage) {
+    if (isLoading) {
       content = const SizedBox(
         width: 20,
         height: 20,
         child: CircularProgressIndicator(strokeWidth: 2),
       );
-    } else if (state.nextPageErrorMessage.isNotEmpty) {
+    } else if (hasError) {
       content = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'No se pudieron cargar más discussions.',
+            errorMessage ?? 'No se pudieron cargar más discussions.',
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -51,7 +75,7 @@ class DiscussionLoadMoreFooter extends StatelessWidget {
           ),
         ],
       );
-    } else if (state.hasNextPage) {
+    } else if (hasNextPage) {
       final label = progressLabel;
       content = Column(
         mainAxisSize: MainAxisSize.min,

@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
+import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../discussion_messages/domain/entities/discussion_message.dart';
 import '../../../discussion_messages/domain/usecases/upload_discussion_message_attachment.dart';
+import '../../../discussions/domain/entities/discussion.dart';
 import '../../../discussions/domain/entities/discussion_filters.dart';
 import '../../../discussions/domain/entities/discussion_page.dart';
+import '../../../discussions/domain/usecases/get_discussion.dart';
 import '../../../discussions/domain/usecases/get_discussions.dart';
 import '../../data/datasources/share_intent_data_source.dart';
 import '../../domain/entities/shared_content.dart';
@@ -20,15 +23,18 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
   ShareIntentBloc({
     required ShareIntentDataSource shareIntentDataSource,
     required GetDiscussions getDiscussions,
+    required GetDiscussion getDiscussion,
     required UploadDiscussionMessageAttachment uploadAttachment,
   }) : _shareIntentDataSource = shareIntentDataSource,
        _getDiscussions = getDiscussions,
+       _getDiscussion = getDiscussion,
        _uploadAttachment = uploadAttachment,
        super(const ShareIntentState()) {
     on<InitializeShareIntentEvent>(_onInitialize);
     on<ShareIntentAuthStatusChangedEvent>(_onAuthStatusChanged);
     on<ShareIntentMediaReceivedEvent>(_onMediaReceived);
     on<ShareIntentLoadDiscussionsEvent>(_onLoadDiscussions);
+    on<ShareIntentLoadMoreDiscussionsEvent>(_onLoadMoreDiscussions);
     on<ShareIntentSearchChangedEvent>(_onSearchChanged);
     on<ShareIntentDiscussionSelectedEvent>(_onDiscussionSelected);
     on<ShareIntentSendRequestedEvent>(_onSendRequested);
@@ -38,14 +44,36 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
 
   final ShareIntentDataSource _shareIntentDataSource;
   final GetDiscussions _getDiscussions;
+  final GetDiscussion _getDiscussion;
   final UploadDiscussionMessageAttachment _uploadAttachment;
 
   StreamSubscription<List<SharedMediaFile>>? _mediaStreamSubscription;
 
+  /// Tamano de pagina del selector. Mayor que el del tablero (20): el
+  /// selector solo muestra titulos y asi llega a discussions antiguas con
+  /// menos pedidos. El backend recorta cualquier valor a 100.
+  static const int _discussionsPageSize = 50;
+
+  /// Sin filtros: el selector recorre todas las discussions de la
+  /// organizacion activa. El cursor solo sirve con estos mismos filtros.
+  static const DiscussionFilters _selectorFilters = DiscussionFilters(
+    limit: _discussionsPageSize,
+  );
+
   /// Se incrementa con cada cambio de contexto de sesion. Una carga de
-  /// discussions que termina despues de un cambio pertenece al contexto
-  /// anterior (otra organizacion u otro usuario) y se descarta.
+  /// discussions (o un envio) que termina despues de un cambio pertenece al
+  /// contexto anterior (otra organizacion u otro usuario) y se descarta.
   int _contextGeneration = 0;
+
+  /// Recorrido paginado vigente del selector. Cambia al empezar otro
+  /// (apertura del composer, reintento, cursor rechazado, cancelacion o envio
+  /// exitoso): una pagina pedida para el anterior se descarta y su cursor no
+  /// se vuelve a usar.
+  int _traversalId = 0;
+
+  /// Cuenta las elecciones del usuario. La preseleccion que se resuelve
+  /// despues de una eleccion no la pisa.
+  int _selectionSequence = 0;
 
   Future<void> _onInitialize(
     InitializeShareIntentEvent event,
@@ -85,8 +113,9 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
 
   /// Aplica un contexto de sesion nuevo.
   ///
-  /// - Las discussions, la seleccion y la busqueda pertenecen al contexto
-  ///   anterior (organizacion o usuario) y se descartan siempre.
+  /// - Las discussions, el cursor, la seleccion y la busqueda pertenecen al
+  ///   contexto anterior (organizacion o usuario) y se descartan siempre. Las
+  ///   paginas en curso se descartan al llegar (generacion distinta).
   /// - El contenido pendiente se conserva mientras la sesion siga abierta
   ///   (restauracion, seleccion o cambio de organizacion) y se procesa recien
   ///   con el Workspace listo, contra la organizacion activa en ese momento.
@@ -97,19 +126,21 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     Emitter<ShareIntentState> emit,
   ) async {
     _contextGeneration++;
+    _traversalId++;
 
     final isWorkspaceReady = event.isAuthenticated && event.isWorkspaceReady;
     final sessionClosed = state.isAuthenticated && !event.isAuthenticated;
     final discardPending = sessionClosed && state.pendingContent != null;
 
-    var nextState = state.copyWith(
+    // Un envio en curso pertenece al contexto anterior: su resultado se
+    // resuelve en `_onSendRequested` sin bloquear el composer del nuevo.
+    var nextState = state.withoutDiscussionTraversal().copyWith(
       isAuthenticated: event.isAuthenticated,
       isWorkspaceReady: isWorkspaceReady,
-      discussions: const [],
-      isLoadingDiscussions: false,
-      discussionsErrorMessage: '',
       searchQuery: '',
-      clearSelectedDiscussionId: true,
+      clearSelectedDiscussion: true,
+      sendStatus: ShareIntentSendStatus.idle,
+      sendErrorMessage: '',
     );
 
     if (discardPending) {
@@ -199,51 +230,18 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
       return;
     }
 
+    // Recorrido nuevo: lo cargado antes (y su cursor) deja de valer. La
+    // seleccion se conserva: es de esta misma organizacion.
     final generation = _contextGeneration;
+    final traversal = ++_traversalId;
+    final selectionSequence = _selectionSequence;
     emit(
-      state.copyWith(isLoadingDiscussions: true, discussionsErrorMessage: ''),
+      state.withoutDiscussionTraversal().copyWith(isLoadingDiscussions: true),
     );
 
-    final result = await _getDiscussions(
-      // Primera pagina de hasta 100 (el maximo del backend), mas recientes
-      // primero; el selector no pagina.
-      filters: const DiscussionFilters(limit: 100),
-    );
+    final result = await _getDiscussions(filters: _selectorFilters);
 
-    if (generation != _contextGeneration) {
-      return;
-    }
-
-    if (result is Success<DiscussionPage>) {
-      final discussions = result.data.items;
-      final preferred = event.preferredDiscussionId?.trim();
-
-      var selectedId = state.selectedDiscussionId;
-      if (preferred != null && preferred.isNotEmpty) {
-        final exists = discussions.any(
-          (discussion) => discussion.id == preferred,
-        );
-        if (exists) {
-          selectedId = preferred;
-        }
-      }
-
-      if (selectedId != null &&
-          selectedId.isNotEmpty &&
-          !discussions.any((discussion) => discussion.id == selectedId)) {
-        selectedId = null;
-      }
-
-      emit(
-        state.copyWith(
-          isLoadingDiscussions: false,
-          discussions: discussions,
-          selectedDiscussionId: selectedId,
-          clearSelectedDiscussionId:
-              selectedId == null || selectedId.trim().isEmpty,
-          discussionsErrorMessage: '',
-        ),
-      );
+    if (!_isCurrentTraversal(generation, traversal)) {
       return;
     }
 
@@ -254,7 +252,185 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
           discussionsErrorMessage: result.failure.message,
         ),
       );
+      return;
     }
+
+    final page = (result as Success<DiscussionPage>).data;
+    final discussions = _unseenDiscussions(page.items, const <String>{});
+    final preferredId = event.preferredDiscussionId?.trim() ?? '';
+    final preferred = _findById(discussions, preferredId);
+
+    // La discussion preferida gana (como hasta ahora); si no, la seleccion
+    // vigente se actualiza con los datos de esta pagina cuando aparece.
+    final current = state.selectedDiscussion;
+    final selected =
+        preferred ?? _findById(discussions, current?.id ?? '') ?? current;
+
+    emit(
+      state.copyWith(
+        isLoadingDiscussions: false,
+        hasLoadedDiscussions: true,
+        discussions: List<Discussion>.unmodifiable(discussions),
+        discussionsNextCursor: page.nextCursor,
+        clearDiscussionsNextCursor: page.nextCursor == null,
+        discussionsHasNextPage: page.hasNextPage,
+        discussionsTotal: page.summary?.total,
+        clearDiscussionsTotal: page.summary == null,
+        selectedDiscussion: selected,
+        clearSelectedDiscussion: selected == null,
+      ),
+    );
+
+    if (preferred == null &&
+        preferredId.isNotEmpty &&
+        state.selectedDiscussionId != preferredId) {
+      await _resolvePreferredDiscussion(
+        emit,
+        preferredId: preferredId,
+        generation: generation,
+        traversal: traversal,
+        selectionSequence: selectionSequence,
+      );
+    }
+  }
+
+  /// La discussion preferida no esta en la primera pagina: se pide por id
+  /// (`GET .../discussions/:id`, contra la organizacion activa) para
+  /// preseleccionarla igual. Si ya no es accesible (eliminada, de otra
+  /// organizacion, sin Membership) no se preselecciona nada.
+  Future<void> _resolvePreferredDiscussion(
+    Emitter<ShareIntentState> emit, {
+    required String preferredId,
+    required int generation,
+    required int traversal,
+    required int selectionSequence,
+  }) async {
+    final result = await _getDiscussion(preferredId);
+
+    // Respuesta tardia: otro contexto, otro recorrido (composer cancelado,
+    // enviado o reabierto) o el usuario ya eligio un destino.
+    if (!_isCurrentTraversal(generation, traversal) ||
+        selectionSequence != _selectionSequence ||
+        state.sendStatus == ShareIntentSendStatus.sending) {
+      return;
+    }
+
+    if (result is Success<Discussion> && result.data.id == preferredId) {
+      emit(state.copyWith(selectedDiscussion: result.data));
+    }
+  }
+
+  Future<void> _onLoadMoreDiscussions(
+    ShareIntentLoadMoreDiscussionsEvent event,
+    Emitter<ShareIntentState> emit,
+  ) async {
+    // Una sola pagina siguiente a la vez, y solo con cursor vigente.
+    if (!state.canLoadMoreDiscussions) {
+      return;
+    }
+
+    final generation = _contextGeneration;
+    final traversal = _traversalId;
+    final cursor = state.discussionsNextCursor!;
+    emit(
+      state.copyWith(
+        isLoadingMoreDiscussions: true,
+        moreDiscussionsErrorMessage: '',
+      ),
+    );
+
+    final result = await _getDiscussions(
+      filters: _selectorFilters,
+      cursor: cursor,
+    );
+
+    if (!_isCurrentTraversal(generation, traversal)) {
+      return;
+    }
+
+    if (result is FailureResult<DiscussionPage>) {
+      final failure = result.failure;
+      if (failure is ServerFailure && failure.statusCode == 400) {
+        // Los filtros son los de la primera pagina, que respondio 200: un
+        // 400 aca es el cursor rechazado (`Invalid cursor` / `Cursor does not
+        // match the current filters`). Igual que el tablero: se descarta el
+        // recorrido y se vuelve a pedir la primera pagina.
+        emit(
+          state.copyWith(
+            isLoadingMoreDiscussions: false,
+            infoMessage:
+                'La lista de discusiones se actualizo desde el inicio.',
+            infoMessageVersion: state.infoMessageVersion + 1,
+          ),
+        );
+        add(const ShareIntentLoadDiscussionsEvent());
+        return;
+      }
+
+      emit(
+        state.copyWith(
+          isLoadingMoreDiscussions: false,
+          moreDiscussionsErrorMessage: failure.message,
+        ),
+      );
+      return;
+    }
+
+    final page = (result as Success<DiscussionPage>).data;
+    final loadedIds = state.discussions
+        .map((discussion) => discussion.id)
+        .whereType<String>()
+        .toSet();
+    final appended = _unseenDiscussions(page.items, loadedIds);
+
+    emit(
+      state.copyWith(
+        isLoadingMoreDiscussions: false,
+        moreDiscussionsErrorMessage: '',
+        discussions: List<Discussion>.unmodifiable([
+          ...state.discussions,
+          ...appended,
+        ]),
+        discussionsNextCursor: page.nextCursor,
+        clearDiscussionsNextCursor: page.nextCursor == null,
+        discussionsHasNextPage: page.hasNextPage,
+      ),
+    );
+  }
+
+  bool _isCurrentTraversal(int generation, int traversal) {
+    return !isClosed &&
+        generation == _contextGeneration &&
+        traversal == _traversalId;
+  }
+
+  /// Discussions de [incoming] que se pueden elegir (con id) y que todavia no
+  /// estan en [loadedIds], sin repetir y en el orden recibido.
+  List<Discussion> _unseenDiscussions(
+    List<Discussion> incoming,
+    Set<String> loadedIds,
+  ) {
+    final seen = <String>{...loadedIds};
+    final result = <Discussion>[];
+    for (final discussion in incoming) {
+      final id = discussion.id?.trim() ?? '';
+      if (id.isNotEmpty && seen.add(id)) {
+        result.add(discussion);
+      }
+    }
+    return result;
+  }
+
+  Discussion? _findById(List<Discussion> discussions, String id) {
+    if (id.isEmpty) {
+      return null;
+    }
+    for (final discussion in discussions) {
+      if (discussion.id == id) {
+        return discussion;
+      }
+    }
+    return null;
   }
 
   void _onSearchChanged(
@@ -268,19 +444,40 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     ShareIntentDiscussionSelectedEvent event,
     Emitter<ShareIntentState> emit,
   ) {
-    final discussionId = event.discussionId?.trim();
-    if (discussionId == null || discussionId.isEmpty) {
-      emit(state.copyWith(clearSelectedDiscussionId: true));
+    // Durante el envio el destino ya esta decidido.
+    if (state.sendStatus == ShareIntentSendStatus.sending) {
       return;
     }
 
-    emit(state.copyWith(selectedDiscussionId: discussionId));
+    final discussionId = event.discussionId?.trim() ?? '';
+    if (discussionId.isEmpty) {
+      _selectionSequence++;
+      emit(state.copyWith(clearSelectedDiscussion: true));
+      return;
+    }
+
+    // Solo discussions del recorrido vigente: una eleccion hecha sobre una
+    // lista anterior (otra organizacion, o una lista ya reemplazada) no se
+    // aplica.
+    final discussion = _findById(state.discussions, discussionId);
+    if (discussion == null) {
+      return;
+    }
+
+    _selectionSequence++;
+    emit(state.copyWith(selectedDiscussion: discussion));
   }
 
   Future<void> _onSendRequested(
     ShareIntentSendRequestedEvent event,
     Emitter<ShareIntentState> emit,
   ) async {
+    // Un envio a la vez: un segundo toque antes de que el boton se deshabilite
+    // no vuelve a subir el archivo.
+    if (state.sendStatus == ShareIntentSendStatus.sending) {
+      return;
+    }
+
     final pending = state.pendingContent;
     if (pending == null) {
       emit(
@@ -318,6 +515,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
       return;
     }
 
+    final generation = _contextGeneration;
     emit(
       state.copyWith(
         sendStatus: ShareIntentSendStatus.sending,
@@ -327,6 +525,12 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
 
     try {
       final bytes = await XFile(pending.path).readAsBytes();
+      // El contexto cambio mientras se leia el archivo: el destino era de la
+      // organizacion (o la sesion) anterior y no se sube.
+      if (generation != _contextGeneration) {
+        return;
+      }
+
       if (bytes.isEmpty) {
         emit(
           state.copyWith(
@@ -353,12 +557,22 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         ),
       );
 
+      if (generation != _contextGeneration) {
+        await _applyStaleSendResult(
+          emit,
+          succeeded: result is Success<DiscussionMessage>,
+          sent: pending,
+        );
+        return;
+      }
+
       if (result is Success<DiscussionMessage>) {
+        _traversalId++;
         emit(
-          state.copyWith(
+          state.withoutDiscussionTraversal().copyWith(
             sendStatus: ShareIntentSendStatus.success,
             clearPendingContent: true,
-            clearSelectedDiscussionId: true,
+            clearSelectedDiscussion: true,
             sendErrorMessage: '',
             lastSentDiscussionId: discussionId,
             sendSuccessVersion: state.sendSuccessVersion + 1,
@@ -378,6 +592,9 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         );
       }
     } catch (_) {
+      if (generation != _contextGeneration) {
+        return;
+      }
       emit(
         state.copyWith(
           sendStatus: ShareIntentSendStatus.error,
@@ -387,14 +604,45 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     }
   }
 
+  /// Resultado de un envio que empezo en otro contexto de sesion (otra
+  /// organizacion u otro usuario). No abre la discussion ni marca un envio
+  /// exitoso en el contexto nuevo. Si el mismo contenido sigue pendiente y ya
+  /// se habia subido, se descarta con aviso para no compartirlo dos veces.
+  Future<void> _applyStaleSendResult(
+    Emitter<ShareIntentState> emit, {
+    required bool succeeded,
+    required SharedContent sent,
+  }) async {
+    if (!succeeded ||
+        state.sendStatus == ShareIntentSendStatus.sending ||
+        state.pendingContent?.signature != sent.signature) {
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        clearPendingContent: true,
+        clearSelectedDiscussion: true,
+        sendErrorMessage: '',
+        infoMessage:
+            'El contenido compartido ya se habia enviado antes del cambio de organizacion.',
+        infoMessageVersion: state.infoMessageVersion + 1,
+      ),
+    );
+    await _shareIntentDataSource.reset();
+  }
+
   Future<void> _onCancel(
     ShareIntentCancelEvent event,
     Emitter<ShareIntentState> emit,
   ) async {
+    // El recorrido del selector termina con el composer: una pagina en curso
+    // se descarta al llegar.
+    _traversalId++;
     emit(
-      state.copyWith(
+      state.withoutDiscussionTraversal().copyWith(
         clearPendingContent: true,
-        clearSelectedDiscussionId: true,
+        clearSelectedDiscussion: true,
         sendStatus: ShareIntentSendStatus.idle,
         sendErrorMessage: '',
         searchQuery: '',

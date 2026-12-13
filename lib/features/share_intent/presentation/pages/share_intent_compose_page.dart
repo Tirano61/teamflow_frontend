@@ -7,6 +7,7 @@ import '../../domain/entities/shared_content.dart';
 import '../bloc/share_intent_bloc.dart';
 import '../bloc/share_intent_event.dart';
 import '../bloc/share_intent_state.dart';
+import '../widgets/share_discussion_picker_sheet.dart';
 import 'share_intent_route_args.dart';
 
 class ShareIntentComposePage extends StatefulWidget {
@@ -22,8 +23,6 @@ class ShareIntentComposePage extends StatefulWidget {
 }
 
 class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
-  final TextEditingController _searchController = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -31,18 +30,17 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
       if (!mounted) {
         return;
       }
-      context.read<ShareIntentBloc>().add(
-        ShareIntentLoadDiscussionsEvent(
-          preferredDiscussionId: widget.routeArgs.preferredDiscussionId,
-        ),
-      );
+      _loadDiscussions();
     });
   }
 
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+  /// Empieza el recorrido paginado del selector (primera pagina).
+  void _loadDiscussions() {
+    context.read<ShareIntentBloc>().add(
+      ShareIntentLoadDiscussionsEvent(
+        preferredDiscussionId: widget.routeArgs.preferredDiscussionId,
+      ),
+    );
   }
 
   @override
@@ -67,20 +65,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
             return _buildEmptyState(context);
           }
 
-          final filteredDiscussions = state.filteredDiscussions;
-          final selectedDiscussionId = state.selectedDiscussionId;
-
-          if (_searchController.text != state.searchQuery) {
-            _searchController.text = state.searchQuery;
-            _searchController.selection = TextSelection.fromPosition(
-              TextPosition(offset: _searchController.text.length),
-            );
-          }
-
-          final selectedDiscussion = _findDiscussionById(
-            state.discussions,
-            selectedDiscussionId,
-          );
+          final selectedDiscussion = state.selectedDiscussion;
 
           return Padding(
             padding: const EdgeInsets.all(16),
@@ -94,91 +79,28 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    hintText: 'Buscar por titulo',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                  onChanged: (value) {
-                    context.read<ShareIntentBloc>().add(
-                      ShareIntentSearchChangedEvent(value),
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
-                if (state.isLoadingDiscussions)
-                  const LinearProgressIndicator()
-                else
-                  DropdownButtonFormField<String>(
-                    key: ValueKey<String>(
-                      '${state.searchQuery}|${selectedDiscussionId ?? ''}|${filteredDiscussions.length}',
-                    ),
-                    isExpanded: true,
-                    initialValue:
-                        selectedDiscussionId != null &&
-                            filteredDiscussions.any(
-                              (discussion) =>
-                                  discussion.id == selectedDiscussionId,
-                            )
-                        ? selectedDiscussionId
-                        : null,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      hintText: 'Seleccionar discusion',
-                    ),
-                    items: filteredDiscussions
-                        .where(
-                          (discussion) =>
-                              discussion.id != null &&
-                              discussion.id!.trim().isNotEmpty,
-                        )
-                        .map(
-                          (discussion) => DropdownMenuItem<String>(
-                            value: discussion.id,
-                            child: Text(
-                              _discussionLabel(discussion),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                    selectedItemBuilder: (context) {
-                      return filteredDiscussions
-                          .where(
-                            (discussion) =>
-                                discussion.id != null &&
-                                discussion.id!.trim().isNotEmpty,
-                          )
-                          .map(
-                            (discussion) => Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                _discussionLabel(discussion),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(growable: false);
-                    },
-                    onChanged: state.sendStatus == ShareIntentSendStatus.sending
-                        ? null
-                        : (value) {
-                            context.read<ShareIntentBloc>().add(
-                              ShareIntentDiscussionSelectedEvent(value),
-                            );
-                          },
-                  ),
+                _buildDestinationField(context, state),
+                if (state.isLoadingDiscussions) ...[
+                  const SizedBox(height: 4),
+                  const LinearProgressIndicator(),
+                ],
                 if (state.discussionsErrorMessage.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    state.discussionsErrorMessage,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          state.discussionsErrorMessage,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _loadDiscussions,
+                        child: const Text('Reintentar'),
+                      ),
+                    ],
                   ),
                 ],
                 if (selectedDiscussion != null) ...[
@@ -302,7 +224,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
           height: 170,
           width: double.infinity,
           fit: BoxFit.cover,
-            errorBuilder: (_, error, stackTrace) =>
+          errorBuilder: (_, error, stackTrace) =>
               _fallbackIcon(context, content.type),
         ),
       );
@@ -319,7 +241,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
             width: double.infinity,
             fit: BoxFit.cover,
             errorBuilder: (_, error, stackTrace) =>
-              _fallbackIcon(context, content.type),
+                _fallbackIcon(context, content.type),
           ),
         );
       }
@@ -349,18 +271,36 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
     );
   }
 
-  Discussion? _findDiscussionById(List<Discussion> list, String? discussionId) {
-    if (discussionId == null || discussionId.trim().isEmpty) {
-      return null;
-    }
+  /// Campo con la discussion elegida. Abre el selector paginado; mientras se
+  /// envia no se puede cambiar el destino.
+  Widget _buildDestinationField(BuildContext context, ShareIntentState state) {
+    final selected = state.selectedDiscussion;
+    final enabled = state.sendStatus != ShareIntentSendStatus.sending;
 
-    for (final discussion in list) {
-      if (discussion.id == discussionId) {
-        return discussion;
-      }
-    }
-
-    return null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: InkWell(
+        onTap: enabled ? () => showShareDiscussionPicker(context) : null,
+        borderRadius: BorderRadius.circular(4),
+        child: InputDecorator(
+          isEmpty: selected == null,
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
+            enabled: enabled,
+            hintText: 'Seleccionar discusion',
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+          ),
+          child: selected == null
+              ? null
+              : Text(
+                  _discussionLabel(selected),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+        ),
+      ),
+    );
   }
 
   String _discussionLabel(Discussion discussion) {
