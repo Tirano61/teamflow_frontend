@@ -46,6 +46,13 @@ La pagina reconoce el resultado de su envio comparando el evento, de modo que el
 - **Sin idempotencia**: el backend no puede reconocer un envio repetido. Tras un resultado incierto, si la persona reenvia un mensaje que si se guardo, queda duplicado. Requiere un cambio de contrato.
 - Sin conexion tambien se informa como incierto: el cliente HTTP no distingue si la request llego a salir.
 - El refresh lee la primera pagina (los 50 mensajes mas antiguos). En conversaciones mas largas descarta las paginas ya cargadas, y para comprobar un envio incierto puede hacer falta `Cargar mas`.
-- Si se cambia de discussion en el panel con un envio en curso, su fallo no se informa y el texto se pierde con ese composer.
-- El fallo de un adjunto en el editor se muestra como error aunque el resultado sea incierto.
+- Si se abandona la discussion (se abre otra, se cierra el panel o se vuelve atras) con un envio en curso que falla, el texto se pierde con ese composer. El fallo no se informa si se abre otra discussion o se sale del detalle.
+- El editor de discussions todavia muestra como error definitivo un adjunto con resultado incierto: `Reintentar adjuntos` puede duplicarlo.
 - Los textos de error que no son de envios inciertos siguen siendo los del cliente HTTP o del backend.
+
+Tambien siguen abiertos otros hallazgos de la auditoria del Prompt 58, fuera del alcance de esta correccion:
+
+- Todo 403 se informa como falta de rol developer y no actualiza el acceso a la organizacion.
+- Hay mensajes tecnicos o en ingles en pantalla (conexion, timeout, 5xx, 429, respuestas que no son JSON).
+- Si falla la carga de mensajes o de catalogos queda el texto de lista vacia, sin reintento.
+- El tablero puede recargarse en bucle al hacer scroll si el backend rechaza con 400 todos los cursores.
