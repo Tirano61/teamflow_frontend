@@ -11,6 +11,8 @@ import '../../domain/usecases/upload_discussion_message_attachment.dart'
   as upload_attachment_uc;
 import '../../domain/usecases/update_discussion_message.dart' as update_uc;
 import 'discussion_message_event.dart';
+import 'discussion_message_list_request.dart';
+import 'discussion_message_operation_result.dart';
 import 'discussion_message_state.dart';
 
 class DiscussionMessageBloc
@@ -46,6 +48,18 @@ class DiscussionMessageBloc
   final update_uc.UpdateDiscussionMessage _updateDiscussionMessage;
   final delete_uc.DeleteDiscussionMessage _deleteDiscussionMessage;
 
+  /// Carga vigente. Cambia con cada carga inicial: las lecturas iniciadas
+  /// antes (de otra discussion o de la misma) se descartan al responder.
+  int _loadGeneration = 0;
+
+  /// Lecturas pendientes de respuesta.
+  final Set<DiscussionMessageListRequest> _pendingReads = {};
+
+  /// Envio en curso de la discussion activa. Un envio que quedo atras al
+  /// cambiar de discussion no puede liberar ni bloquear el composer actual.
+  DiscussionMessageEvent? _activeSend;
+  UpdateDiscussionMessageEvent? _activeUpdate;
+
   Future<void> _onLoadDiscussionMessages(
     LoadDiscussionMessagesEvent event,
     Emitter<DiscussionMessageState> emit,
@@ -56,8 +70,14 @@ class DiscussionMessageBloc
       return;
     }
 
-    final shouldReset =
-        state.activeDiscussionId != event.discussionId || event.page == 1;
+    final changesDiscussion = state.activeDiscussionId != event.discussionId;
+    final shouldReset = changesDiscussion || event.page == 1;
+
+    _loadGeneration += 1;
+    if (changesDiscussion) {
+      _activeSend = null;
+      _activeUpdate = null;
+    }
 
     emit(
       state.copyWith(
@@ -69,23 +89,27 @@ class DiscussionMessageBloc
         errorMessage: '',
         isLoadingMore: false,
         isRefreshing: false,
-        isSending: false,
-        isUpdating: false,
-        clearUpdatingMessageId: true,
+        isSending: _activeSend != null,
+        isUpdating: _activeUpdate != null,
+        clearUpdatingMessageId: _activeUpdate == null,
+        clearDeletingMessageId: changesDiscussion,
       ),
     );
 
-    final result = await _getDiscussionMessages(
-      get_uc.GetDiscussionMessagesParams(
-        discussionId: event.discussionId,
-        page: event.page,
-        limit: event.limit,
-        type: event.type,
-      ),
+    final read = _startRead(event.discussionId);
+    final result = await _fetchPage(
+      read,
+      page: event.page,
+      limit: event.limit,
+      type: event.type,
     );
+    if (!_completeRead(read)) {
+      return;
+    }
 
     if (result is Success<DiscussionMessagePage>) {
-      final sortedData = _sortByBackendChronology(result.data.data);
+      final page = read.applyConfirmedChanges(result.data);
+      final sortedData = _sortByBackendChronology(page.data);
 
       if (kDebugMode) {
         debugPrint(
@@ -97,14 +121,8 @@ class DiscussionMessageBloc
       emit(
         state.copyWith(
           status: DiscussionMessageStatus.success,
-          activeDiscussionId: event.discussionId,
-          page: result.data.copyWith(data: sortedData),
+          page: page.copyWith(data: sortedData),
           errorMessage: '',
-          isLoadingMore: false,
-          isRefreshing: false,
-          isSending: false,
-          isUpdating: false,
-          clearUpdatingMessageId: true,
         ),
       );
       return;
@@ -115,11 +133,10 @@ class DiscussionMessageBloc
         state.copyWith(
           status: DiscussionMessageStatus.error,
           errorMessage: result.failure.message,
-          isLoadingMore: false,
-          isRefreshing: false,
-          isSending: false,
-          isUpdating: false,
-          clearUpdatingMessageId: true,
+          operationResult: DiscussionMessageOperationResult.rejected(
+            event,
+            result.failure.message,
+          ),
         ),
       );
     }
@@ -145,25 +162,26 @@ class DiscussionMessageBloc
       return;
     }
 
-    emit(state.copyWith(isRefreshing: true, errorMessage: ''));
+    emit(state.copyWith(isRefreshing: true));
 
-    final result = await _getDiscussionMessages(
-      get_uc.GetDiscussionMessagesParams(
-        discussionId: event.discussionId,
-        page: 1,
-        limit: event.limit,
-        type: event.type,
-      ),
+    final read = _startRead(event.discussionId);
+    final result = await _fetchPage(
+      read,
+      page: 1,
+      limit: event.limit,
+      type: event.type,
     );
+    if (!_completeRead(read)) {
+      return;
+    }
 
     if (result is Success<DiscussionMessagePage>) {
-      final sortedData = _sortByBackendChronology(result.data.data);
+      final page = read.applyConfirmedChanges(result.data);
 
       emit(
         state.copyWith(
           status: DiscussionMessageStatus.success,
-          activeDiscussionId: event.discussionId,
-          page: result.data.copyWith(data: sortedData),
+          page: page.copyWith(data: _sortByBackendChronology(page.data)),
           errorMessage: '',
           isRefreshing: false,
         ),
@@ -171,14 +189,8 @@ class DiscussionMessageBloc
       return;
     }
 
-    if (result is FailureResult<DiscussionMessagePage>) {
-      emit(
-        state.copyWith(
-          isRefreshing: false,
-          errorMessage: result.failure.message,
-        ),
-      );
-    }
+    // El refresh es silencioso: si falla se conserva lo que ya se mostraba.
+    emit(state.copyWith(isRefreshing: false));
   }
 
   Future<void> _onLoadMoreDiscussionMessages(
@@ -194,27 +206,28 @@ class DiscussionMessageBloc
 
     final nextPage = state.page.page + 1;
 
-    emit(state.copyWith(isLoadingMore: true, errorMessage: ''));
+    emit(state.copyWith(isLoadingMore: true));
 
-    final result = await _getDiscussionMessages(
-      get_uc.GetDiscussionMessagesParams(
-        discussionId: event.discussionId,
-        page: nextPage,
-        limit: event.limit,
-        type: event.type,
-      ),
+    final read = _startRead(event.discussionId);
+    final result = await _fetchPage(
+      read,
+      page: nextPage,
+      limit: event.limit,
+      type: event.type,
     );
+    if (!_completeRead(read)) {
+      return;
+    }
 
     if (result is Success<DiscussionMessagePage>) {
-      final merged = _mergeByIdAndSort(state.page.data, result.data.data);
+      final page = read.applyConfirmedChanges(result.data);
 
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.success,
-          page: result.data.copyWith(data: merged),
-          errorMessage: '',
+          page: page.copyWith(
+            data: _mergeByIdAndSort(state.page.data, page.data),
+          ),
           isLoadingMore: false,
-          isRefreshing: false,
         ),
       );
       return;
@@ -223,10 +236,11 @@ class DiscussionMessageBloc
     if (result is FailureResult<DiscussionMessagePage>) {
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: result.failure.message,
           isLoadingMore: false,
-          isRefreshing: false,
+          operationResult: DiscussionMessageOperationResult.rejected(
+            event,
+            result.failure.message,
+          ),
         ),
       );
     }
@@ -238,79 +252,147 @@ class DiscussionMessageBloc
   ) async {
     final content = event.content.trim();
     if (content.isEmpty) {
-      emit(
-        state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: 'El contenido del mensaje es obligatorio.',
-          isSending: false,
+      _emitRejected(emit, event, 'El contenido del mensaje es obligatorio.');
+      return;
+    }
+
+    await _send(
+      event,
+      emit,
+      () => _createDiscussionMessage(
+        create_uc.CreateDiscussionMessageParams(
+          discussionId: event.discussionId,
+          content: content,
+          type: event.type,
         ),
+      ),
+    );
+  }
+
+  Future<void> _onCreateDiscussionAttachmentMessage(
+    CreateDiscussionAttachmentMessageEvent event,
+    Emitter<DiscussionMessageState> emit,
+  ) async {
+    if (!_isAttachmentType(event.type)) {
+      _emitRejected(
+        emit,
+        event,
+        'El tipo de adjunto debe ser IMAGE, AUDIO, VIDEO o FILE.',
       );
       return;
     }
 
-    emit(state.copyWith(isSending: true, isRefreshing: false, errorMessage: ''));
+    final fileName = event.fileName.trim();
+    if (fileName.isEmpty || event.fileBytes.isEmpty) {
+      _emitRejected(
+        emit,
+        event,
+        'Debes seleccionar un archivo valido para adjuntar.',
+      );
+      return;
+    }
 
-    final result = await _createDiscussionMessage(
-      create_uc.CreateDiscussionMessageParams(
-        discussionId: event.discussionId,
-        content: content,
-        type: event.type,
+    await _send(
+      event,
+      emit,
+      () => _uploadDiscussionMessageAttachment(
+        upload_attachment_uc.UploadDiscussionMessageAttachmentParams(
+          discussionId: event.discussionId,
+          type: event.type,
+          fileName: fileName,
+          fileBytes: event.fileBytes,
+          content: event.content?.trim(),
+        ),
+      ),
+    );
+  }
+
+  /// Envia un mensaje (texto o adjunto) y publica su propio resultado, sin
+  /// depender del estado de las lecturas que esten en curso.
+  Future<void> _send(
+    DiscussionMessageEvent event,
+    Emitter<DiscussionMessageState> emit,
+    Future<Result<DiscussionMessage>> Function() request,
+  ) async {
+    // Una segunda pulsacion no puede crear otro mensaje.
+    if (_activeSend != null) {
+      return;
+    }
+
+    _activeSend = event;
+    emit(
+      state.copyWith(
+        // El editor sube adjuntos sin haber cargado antes la conversacion.
+        activeDiscussionId: state.activeDiscussionId.isEmpty
+            ? event.discussionId
+            : null,
+        isSending: true,
       ),
     );
 
+    final result = await request();
+
+    final isActiveSend = identical(_activeSend, event);
+    if (isActiveSend) {
+      _activeSend = null;
+    }
+
     if (result is Success<DiscussionMessage>) {
       final created = result.data;
-      final currentData = state.activeDiscussionId == event.discussionId
-          ? state.page.data
-          : const <DiscussionMessage>[];
+      _recordConfirmedChange(
+        event.discussionId,
+        (read) => read.recordCreated(created),
+      );
 
-      final alreadyExists = currentData.any((item) => item.id == created.id);
-      final mergedData = _mergeByIdAndSort(currentData, [created]);
-
-      final currentLimit = state.activeDiscussionId == event.discussionId
-          ? state.page.limit
-          : 50;
-      final currentTotal = state.activeDiscussionId == event.discussionId
-          ? state.page.total
-          : 0;
-      var mergedTotal = alreadyExists ? currentTotal : currentTotal + 1;
-      if (mergedTotal < mergedData.length) {
-        mergedTotal = mergedData.length;
+      if (state.activeDiscussionId != event.discussionId) {
+        return;
       }
-
-      final totalPages = mergedTotal == 0
-          ? 0
-          : (mergedTotal / currentLimit).ceil();
 
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.success,
-          activeDiscussionId: event.discussionId,
-          page: DiscussionMessagePage(
-            data: mergedData,
-            page: 1,
-            limit: currentLimit,
-            total: mergedTotal,
-            totalPages: totalPages,
-          ),
-          errorMessage: '',
-          isRefreshing: false,
-          isSending: false,
+          // Con la carga inicial pendiente el mensaje se suma al responder.
+          page: state.status == DiscussionMessageStatus.loading
+              ? null
+              : _pageWithCreated(created),
+          isSending: isActiveSend ? false : null,
+          operationResult: isActiveSend
+              ? DiscussionMessageOperationResult.confirmed(event)
+              : null,
         ),
       );
       return;
     }
 
-    if (result is FailureResult<DiscussionMessage>) {
+    if (result is FailureResult<DiscussionMessage> && isActiveSend) {
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: result.failure.message,
-          isRefreshing: false,
           isSending: false,
+          operationResult: DiscussionMessageOperationResult.sendFailure(
+            event,
+            result.failure,
+          ),
         ),
       );
     }
+  }
+
+  DiscussionMessagePage _pageWithCreated(DiscussionMessage created) {
+    final current = state.page;
+    final alreadyExists = current.data.any((item) => item.id == created.id);
+    final data = _mergeByIdAndSort(current.data, [created]);
+
+    var total = alreadyExists ? current.total : current.total + 1;
+    if (total < data.length) {
+      total = data.length;
+    }
+
+    return DiscussionMessagePage(
+      data: data,
+      page: 1,
+      limit: current.limit,
+      total: total,
+      totalPages: (total / current.limit).ceil(),
+    );
   }
 
   Future<void> _onUpdateDiscussionMessage(
@@ -319,25 +401,12 @@ class DiscussionMessageBloc
   ) async {
     final content = event.content.trim();
     if (content.isEmpty) {
-      emit(
-        state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: 'El contenido del mensaje es obligatorio.',
-          isUpdating: false,
-          clearUpdatingMessageId: true,
-        ),
-      );
+      _emitRejected(emit, event, 'El contenido del mensaje es obligatorio.');
       return;
     }
 
-    emit(
-      state.copyWith(
-        isUpdating: true,
-        updatingMessageId: event.messageId,
-        isRefreshing: false,
-        errorMessage: '',
-      ),
-    );
+    _activeUpdate = event;
+    emit(state.copyWith(isUpdating: true, updatingMessageId: event.messageId));
 
     final result = await _updateDiscussionMessage(
       update_uc.UpdateDiscussionMessageParams(
@@ -347,128 +416,49 @@ class DiscussionMessageBloc
       ),
     );
 
+    final isActiveUpdate = identical(_activeUpdate, event);
+    if (isActiveUpdate) {
+      _activeUpdate = null;
+    }
+
     if (result is Success<DiscussionMessage>) {
       final updated = result.data;
-      final data = state.activeDiscussionId == event.discussionId
-          ? _mergeByIdAndSort(state.page.data, [updated])
-          : state.page.data;
-
-      emit(
-        state.copyWith(
-          status: DiscussionMessageStatus.success,
-          page: state.page.copyWith(data: data),
-          errorMessage: '',
-          isRefreshing: false,
-          isUpdating: false,
-          clearUpdatingMessageId: true,
-        ),
+      _recordConfirmedChange(
+        event.discussionId,
+        (read) => read.recordUpdated(updated),
       );
-      return;
-    }
 
-    if (result is FailureResult<DiscussionMessage>) {
-      emit(
-        state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: result.failure.message,
-          isRefreshing: false,
-          isUpdating: false,
-          clearUpdatingMessageId: true,
-        ),
-      );
-    }
-  }
-
-  Future<void> _onCreateDiscussionAttachmentMessage(
-    CreateDiscussionAttachmentMessageEvent event,
-    Emitter<DiscussionMessageState> emit,
-  ) async {
-    if (!_isAttachmentType(event.type)) {
-      emit(
-        state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage:
-              'El tipo de adjunto debe ser IMAGE, AUDIO, VIDEO o FILE.',
-          isSending: false,
-        ),
-      );
-      return;
-    }
-
-    final fileName = event.fileName.trim();
-    if (fileName.isEmpty || event.fileBytes.isEmpty) {
-      emit(
-        state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: 'Debes seleccionar un archivo valido para adjuntar.',
-          isSending: false,
-        ),
-      );
-      return;
-    }
-
-    emit(state.copyWith(isSending: true, isRefreshing: false, errorMessage: ''));
-
-    final result = await _uploadDiscussionMessageAttachment(
-      upload_attachment_uc.UploadDiscussionMessageAttachmentParams(
-        discussionId: event.discussionId,
-        type: event.type,
-        fileName: fileName,
-        fileBytes: event.fileBytes,
-        content: event.content?.trim(),
-      ),
-    );
-
-    if (result is Success<DiscussionMessage>) {
-      final created = result.data;
-      final currentData = state.activeDiscussionId == event.discussionId
-          ? state.page.data
-          : const <DiscussionMessage>[];
-
-      final alreadyExists = currentData.any((item) => item.id == created.id);
-      final mergedData = _mergeByIdAndSort(currentData, [created]);
-
-      final currentLimit = state.activeDiscussionId == event.discussionId
-          ? state.page.limit
-          : 50;
-      final currentTotal = state.activeDiscussionId == event.discussionId
-          ? state.page.total
-          : 0;
-      var mergedTotal = alreadyExists ? currentTotal : currentTotal + 1;
-      if (mergedTotal < mergedData.length) {
-        mergedTotal = mergedData.length;
+      if (state.activeDiscussionId != event.discussionId) {
+        return;
       }
 
-      final totalPages = mergedTotal == 0
-          ? 0
-          : (mergedTotal / currentLimit).ceil();
-
+      final isListed = state.page.data.any((item) => item.id == updated.id);
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.success,
-          activeDiscussionId: event.discussionId,
-          page: DiscussionMessagePage(
-            data: mergedData,
-            page: 1,
-            limit: currentLimit,
-            total: mergedTotal,
-            totalPages: totalPages,
-          ),
-          errorMessage: '',
-          isRefreshing: false,
-          isSending: false,
+          page: isListed
+              ? state.page.copyWith(
+                  data: _mergeByIdAndSort(state.page.data, [updated]),
+                )
+              : null,
+          isUpdating: isActiveUpdate ? false : null,
+          clearUpdatingMessageId: isActiveUpdate,
+          operationResult: isActiveUpdate
+              ? DiscussionMessageOperationResult.confirmed(event)
+              : null,
         ),
       );
       return;
     }
 
-    if (result is FailureResult<DiscussionMessage>) {
+    if (result is FailureResult<DiscussionMessage> && isActiveUpdate) {
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: result.failure.message,
-          isRefreshing: false,
-          isSending: false,
+          isUpdating: false,
+          clearUpdatingMessageId: true,
+          operationResult: DiscussionMessageOperationResult.rejected(
+            event,
+            result.failure.message,
+          ),
         ),
       );
     }
@@ -482,7 +472,7 @@ class DiscussionMessageBloc
       return;
     }
 
-    emit(state.copyWith(deletingMessageId: event.messageId, errorMessage: ''));
+    emit(state.copyWith(deletingMessageId: event.messageId));
 
     final result = await _deleteDiscussionMessage(
       delete_uc.DeleteDiscussionMessageParams(
@@ -492,19 +482,34 @@ class DiscussionMessageBloc
     );
 
     if (result is Success<void>) {
-      final updatedData = state.activeDiscussionId == event.discussionId
-          ? state.page.data
-              .where((m) => m.id != event.messageId)
-              .toList(growable: false)
-          : state.page.data;
-      final newTotal =
-          state.page.total > 0 ? state.page.total - 1 : 0;
+      _recordConfirmedChange(
+        event.discussionId,
+        (read) => read.recordDeleted(event.messageId),
+      );
+    }
+
+    if (state.activeDiscussionId != event.discussionId) {
+      return;
+    }
+
+    final isActiveDelete = state.deletingMessageId == event.messageId;
+
+    if (result is Success<void>) {
+      final remaining = state.page.data
+          .where((message) => message.id != event.messageId)
+          .toList(growable: false);
+      final wasListed = remaining.length < state.page.data.length;
+
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.success,
-          page: state.page.copyWith(data: updatedData, total: newTotal),
-          clearDeletingMessageId: true,
-          errorMessage: '',
+          page: wasListed
+              ? state.page.copyWith(
+                  data: remaining,
+                  total: state.page.total > 0 ? state.page.total - 1 : 0,
+                )
+              : null,
+          clearDeletingMessageId: isActiveDelete,
+          operationResult: DiscussionMessageOperationResult.confirmed(event),
         ),
       );
       return;
@@ -513,12 +518,76 @@ class DiscussionMessageBloc
     if (result is FailureResult<void>) {
       emit(
         state.copyWith(
-          status: DiscussionMessageStatus.error,
-          errorMessage: result.failure.message,
-          clearDeletingMessageId: true,
+          clearDeletingMessageId: isActiveDelete,
+          operationResult: DiscussionMessageOperationResult.rejected(
+            event,
+            result.failure.message,
+          ),
         ),
       );
     }
+  }
+
+  DiscussionMessageListRequest _startRead(String discussionId) {
+    final read = DiscussionMessageListRequest(
+      discussionId: discussionId,
+      generation: _loadGeneration,
+    );
+    _pendingReads.add(read);
+    return read;
+  }
+
+  Future<Result<DiscussionMessagePage>> _fetchPage(
+    DiscussionMessageListRequest read, {
+    required int page,
+    required int limit,
+    required DiscussionMessageType? type,
+  }) {
+    return _getDiscussionMessages(
+      get_uc.GetDiscussionMessagesParams(
+        discussionId: read.discussionId,
+        page: page,
+        limit: limit,
+        type: type,
+      ),
+    );
+  }
+
+  /// Da por terminada la lectura e indica si su respuesta se puede aplicar.
+  ///
+  /// Solo se aplica si no hubo otra carga despues y su discussion
+  /// sigue siendo la activa. Al cambiar de organizacion o de cuenta, o cerrar
+  /// sesion, el bloc se cierra con su ruta y `emit` deja de tener efecto.
+  bool _completeRead(DiscussionMessageListRequest read) {
+    _pendingReads.remove(read);
+    return read.generation == _loadGeneration &&
+        read.discussionId == state.activeDiscussionId;
+  }
+
+  void _recordConfirmedChange(
+    String discussionId,
+    void Function(DiscussionMessageListRequest read) record,
+  ) {
+    for (final read in _pendingReads) {
+      if (read.discussionId == discussionId) {
+        record(read);
+      }
+    }
+  }
+
+  void _emitRejected(
+    Emitter<DiscussionMessageState> emit,
+    DiscussionMessageEvent event,
+    String message,
+  ) {
+    emit(
+      state.copyWith(
+        operationResult: DiscussionMessageOperationResult.rejected(
+          event,
+          message,
+        ),
+      ),
+    );
   }
 
   bool _isAttachmentType(DiscussionMessageType type) {
