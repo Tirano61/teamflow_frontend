@@ -1,18 +1,21 @@
 import '../../domain/entities/discussion_message.dart';
 
 sealed class DiscussionMessageEvent {
-  const DiscussionMessageEvent();
+  const DiscussionMessageEvent({required this.discussionId});
+
+  /// Discussion para la que se pidio la operacion. Su resultado solo puede
+  /// modificar el estado de esa discussion.
+  final String discussionId;
 }
 
 class LoadDiscussionMessagesEvent extends DiscussionMessageEvent {
   const LoadDiscussionMessagesEvent({
-    required this.discussionId,
+    required super.discussionId,
     this.page = 1,
     this.limit = 50,
     this.type,
   });
 
-  final String discussionId;
   final int page;
   final int limit;
   final DiscussionMessageType? type;
@@ -20,50 +23,46 @@ class LoadDiscussionMessagesEvent extends DiscussionMessageEvent {
 
 class LoadMoreDiscussionMessagesEvent extends DiscussionMessageEvent {
   const LoadMoreDiscussionMessagesEvent({
-    required this.discussionId,
+    required super.discussionId,
     this.limit = 50,
     this.type,
   });
 
-  final String discussionId;
   final int limit;
   final DiscussionMessageType? type;
 }
 
 class RefreshDiscussionMessagesEvent extends DiscussionMessageEvent {
   const RefreshDiscussionMessagesEvent({
-    required this.discussionId,
+    required super.discussionId,
     this.limit = 50,
     this.type,
   });
 
-  final String discussionId;
   final int limit;
   final DiscussionMessageType? type;
 }
 
 class CreateDiscussionMessageEvent extends DiscussionMessageEvent {
   const CreateDiscussionMessageEvent({
-    required this.discussionId,
+    required super.discussionId,
     required this.content,
     this.type = DiscussionMessageType.text,
   });
 
-  final String discussionId;
   final String content;
   final DiscussionMessageType type;
 }
 
 class CreateDiscussionAttachmentMessageEvent extends DiscussionMessageEvent {
   const CreateDiscussionAttachmentMessageEvent({
-    required this.discussionId,
+    required super.discussionId,
     required this.type,
     required this.fileName,
     required this.fileBytes,
     this.content,
   });
 
-  final String discussionId;
   final DiscussionMessageType type;
   final String fileName;
   final List<int> fileBytes;
@@ -72,22 +71,20 @@ class CreateDiscussionAttachmentMessageEvent extends DiscussionMessageEvent {
 
 class UpdateDiscussionMessageEvent extends DiscussionMessageEvent {
   const UpdateDiscussionMessageEvent({
-    required this.discussionId,
+    required super.discussionId,
     required this.messageId,
     required this.content,
   });
 
-  final String discussionId;
   final String messageId;
   final String content;
 }
 
 class DeleteDiscussionMessageEvent extends DiscussionMessageEvent {
   const DeleteDiscussionMessageEvent({
-    required this.discussionId,
+    required super.discussionId,
     required this.messageId,
   });
 
-  final String discussionId;
   final String messageId;
 }

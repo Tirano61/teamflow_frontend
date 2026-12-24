@@ -1,5 +1,6 @@
 import '../../domain/entities/discussion_message.dart';
 import '../../domain/entities/discussion_message_page.dart';
+import 'discussion_message_operation_result.dart';
 
 enum DiscussionMessageStatus { initial, loading, success, error }
 
@@ -15,11 +16,16 @@ class DiscussionMessageState {
     this.isUpdating = false,
     this.updatingMessageId,
     this.deletingMessageId,
+    this.operationResult,
   });
 
+  /// Estado de la carga inicial de [activeDiscussionId]. Los fallos del resto
+  /// de las operaciones se informan en [operationResult] y no lo modifican.
   final DiscussionMessageStatus status;
   final DiscussionMessagePage page;
   final String activeDiscussionId;
+
+  /// Error de la carga inicial.
   final String errorMessage;
   final bool isLoadingMore;
   final bool isRefreshing;
@@ -27,6 +33,9 @@ class DiscussionMessageState {
   final bool isUpdating;
   final String? updatingMessageId;
   final String? deletingMessageId;
+
+  /// Resultado de la ultima operacion terminada de [activeDiscussionId].
+  final DiscussionMessageOperationResult? operationResult;
 
   bool get isDeleting => deletingMessageId != null;
 
@@ -45,6 +54,7 @@ class DiscussionMessageState {
     bool clearUpdatingMessageId = false,
     String? deletingMessageId,
     bool clearDeletingMessageId = false,
+    DiscussionMessageOperationResult? operationResult,
   }) {
     return DiscussionMessageState(
       status: status ?? this.status,
@@ -61,6 +71,7 @@ class DiscussionMessageState {
       deletingMessageId: clearDeletingMessageId
           ? null
           : deletingMessageId ?? this.deletingMessageId,
+      operationResult: operationResult ?? this.operationResult,
     );
   }
 }

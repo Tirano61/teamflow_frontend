@@ -18,6 +18,7 @@ import '../../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../../discussion_messages/domain/entities/discussion_message.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_bloc.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_event.dart';
+import '../../../../discussion_messages/presentation/bloc/discussion_message_operation_result.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_state.dart';
 import '../../../../components/domain/entities/component.dart';
 import '../../../../components/presentation/bloc/component_bloc.dart';
@@ -67,8 +68,13 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _contentScrollController = ScrollController();
 
-  bool _pendingComposerClear = false;
-  bool _pendingAttachmentUpload = false;
+  /// Envio despachado desde este composer que todavia no tiene resultado.
+  DiscussionMessageEvent? _pendingSend;
+
+  /// Contenido del composer cuando se despacho [_pendingSend]: es lo unico que
+  /// se quita si el backend confirma el mensaje.
+  String _pendingSendText = '';
+  DiscussionMessageOperationResult? _lastHandledResult;
   String? _markAsReadRequestedForDiscussionId;
   bool _routeObserverSubscribed = false;
   int _lastKnownMessageCount = 0;
@@ -81,7 +87,13 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   String? _editingMessageId;
   TextEditingController? _editingController;
   FocusNode? _editingFocusNode;
-  bool _submittingEdit = false;
+  UpdateDiscussionMessageEvent? _pendingEdit;
+
+  bool get _submittingEdit => _pendingEdit != null;
+
+  static const String _uncertainSendMessage =
+      'No pudimos confirmar si el mensaje se envió. Revisa la conversación '
+      'antes de volver a enviarlo.';
 
   static const int _maxWebVideoUploadBytes =
       120 * 1024 * 1024; // 120 MB para video en web.
@@ -90,6 +102,12 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   void initState() {
     super.initState();
     _lastKnownMessageCount = 0;
+    // Con el panel del tablero el bloc sobrevive a esta pagina: su ultimo
+    // resultado puede ser de una discussion anterior.
+    _lastHandledResult = context
+        .read<DiscussionMessageBloc>()
+        .state
+        .operationResult;
     _setActiveDiscussionId(widget.discussionId);
     _loadCatalogs();
     _loadDiscussion();
@@ -122,6 +140,9 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     _setActiveDiscussionId(widget.discussionId);
     _markAsReadRequestedForDiscussionId = null;
     _lastKnownMessageCount = 0;
+    _pendingSend = null;
+    _pendingEdit = null;
+    _closeInlineEditor();
     _loadDiscussion();
     _loadMessages();
   }
@@ -217,7 +238,8 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
           DiscussionComposer(
             discussionId: widget.discussionId,
             controller: _messageController,
-            pendingAttachmentUpload: _pendingAttachmentUpload,
+            pendingAttachmentUpload:
+                _pendingSend is CreateDiscussionAttachmentMessageEvent,
             onTextChanged: () => setState(() {}),
             onOpenAttachmentOptions: _openAttachmentOptions,
             onSend: _sendMessage,
@@ -499,18 +521,30 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
 
   void _sendMessage() {
     final content = _messageController.text.trim();
-    if (content.isEmpty) {
+    if (content.isEmpty || _isSendInProgress()) {
       return;
     }
 
-    _pendingComposerClear = true;
-    context.read<DiscussionMessageBloc>().add(
+    _dispatchSend(
       CreateDiscussionMessageEvent(
         discussionId: widget.discussionId,
         type: DiscussionMessageType.text,
         content: content,
       ),
     );
+  }
+
+  /// Se consulta el estado actual, no el del ultimo build: dos pulsaciones
+  /// seguidas llegan antes de que el boton se redibuje deshabilitado.
+  bool _isSendInProgress() {
+    return _pendingSend != null ||
+        context.read<DiscussionMessageBloc>().state.isSending;
+  }
+
+  void _dispatchSend(DiscussionMessageEvent event) {
+    _pendingSend = event;
+    _pendingSendText = _messageController.text;
+    context.read<DiscussionMessageBloc>().add(event);
   }
 
   Future<void> _openAttachmentOptions() async {
@@ -538,6 +572,11 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       );
 
       if (!mounted || selection == null || selection.files.isEmpty) {
+        return;
+      }
+
+      if (_isSendInProgress()) {
+        _showMessage('Espera a que termine el envío en curso.');
         return;
       }
 
@@ -581,10 +620,8 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         return;
       }
 
-      _pendingComposerClear = true;
-      _pendingAttachmentUpload = true;
       _lastAttachmentOption = option;
-      context.read<DiscussionMessageBloc>().add(
+      _dispatchSend(
         CreateDiscussionAttachmentMessageEvent(
           discussionId: widget.discussionId,
           type: option.type,
@@ -655,14 +692,13 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     if (content.isEmpty || _submittingEdit) {
       return;
     }
-    _submittingEdit = true;
-    context.read<DiscussionMessageBloc>().add(
-      UpdateDiscussionMessageEvent(
-        discussionId: widget.discussionId,
-        messageId: message.id,
-        content: content,
-      ),
+    final event = UpdateDiscussionMessageEvent(
+      discussionId: widget.discussionId,
+      messageId: message.id,
+      content: content,
     );
+    _pendingEdit = event;
+    context.read<DiscussionMessageBloc>().add(event);
   }
 
   Future<void> _confirmDeleteMessage(DiscussionMessage message) async {
@@ -687,73 +723,112 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     BuildContext context,
     DiscussionMessageState state,
   ) {
+    if (state.activeDiscussionId != widget.discussionId) {
+      return;
+    }
+
     final hasNewMessages = state.messages.length > _lastKnownMessageCount;
     final shouldAutoScrollForIncoming = hasNewMessages && _isNearBottomBeforeUpdate();
     _lastKnownMessageCount = state.messages.length;
 
-    if (state.status == DiscussionMessageStatus.error &&
-        state.errorMessage.isNotEmpty) {
-      _pendingAttachmentUpload = false;
-      _pendingComposerClear = false;
-
-      // On edit error: keep editing state so user can retry
-      if (_submittingEdit) {
-        _submittingEdit = false;
-        _showMessage(state.errorMessage);
-        return;
-      }
-
-      final isWebVideoUploadFailure =
-          kIsWeb &&
-          _lastAttachmentOption == AttachmentOption.video &&
-          state.errorMessage.toLowerCase().contains('failed to fetch');
-
-      if (isWebVideoUploadFailure) {
-        final fullMessage =
-          '${state.errorMessage}\n\n'
-          'Tip tecnico: este error suele aparecer cuando el backend bloquea '
-          'CORS en POST/OPTIONS de /messages/files o cuando el gateway rechaza '
-          'el tamaño del video sin devolver cabeceras CORS.\n\n'
-          '${_buildWebUploadDiagnosticBlock()}';
-
-        _showCopyableErrorDialog(fullMessage);
-      } else {
-        if (kIsWeb && _pendingAttachmentUpload) {
-          _showCopyableErrorDialog(
-            '${state.errorMessage}\n\n${_buildWebUploadDiagnosticBlock()}',
-          );
-        } else {
-          _showMessage(state.errorMessage);
-        }
-      }
-      _lastAttachmentOption = null;
-      return;
-    }
-
-    // Clear inline edit on successful save
-    if (_submittingEdit &&
-        !state.isUpdating &&
-        state.status == DiscussionMessageStatus.success) {
-      _submittingEdit = false;
-      if (mounted) {
-        setState(_closeInlineEditor);
-      }
-    }
-
-    if (_pendingComposerClear &&
-        !state.isSending &&
-        state.status == DiscussionMessageStatus.success) {
-      _pendingAttachmentUpload = false;
-      _pendingComposerClear = false;
-      _lastAttachmentOption = null;
-      _messageController.clear();
-      _scheduleScrollToBottom();
-      return;
+    final result = state.operationResult;
+    if (result != null && !identical(result, _lastHandledResult)) {
+      _lastHandledResult = result;
+      _onOperationFinished(result);
     }
 
     if (shouldAutoScrollForIncoming && !state.isLoadingMore) {
       _scheduleScrollToBottom();
     }
+  }
+
+  /// Cada operacion se resuelve con su propio resultado: el fallo de una
+  /// (cargar mas, eliminar) no cancela un envio o una edicion en curso.
+  void _onOperationFinished(DiscussionMessageOperationResult result) {
+    final request = result.request;
+
+    if (identical(request, _pendingSend)) {
+      _onSendFinished(result);
+      return;
+    }
+
+    if (identical(request, _pendingEdit)) {
+      // Si fallo, la edicion queda abierta para corregirla o reintentar.
+      setState(() {
+        _pendingEdit = null;
+        if (result.isConfirmed) {
+          _closeInlineEditor();
+        }
+      });
+    }
+
+    if (result.isConfirmed || request.discussionId != widget.discussionId) {
+      return;
+    }
+
+    _showMessage(result.isUncertain ? _uncertainSendMessage : result.message);
+  }
+
+  void _onSendFinished(DiscussionMessageOperationResult result) {
+    final attachmentOption = _lastAttachmentOption;
+    setState(() => _pendingSend = null);
+    _lastAttachmentOption = null;
+
+    if (result.isConfirmed) {
+      _removeSentTextFromComposer();
+      _scheduleScrollToBottom();
+      return;
+    }
+
+    if (result.isUncertain) {
+      // Solo lectura: muestra el mensaje si el backend llego a guardarlo. El
+      // envio nunca se repite por su cuenta.
+      _refreshMessagesOnly();
+    }
+
+    if (kIsWeb &&
+        attachmentOption == AttachmentOption.video &&
+        result.message.toLowerCase().contains('failed to fetch')) {
+      _showWebVideoUploadError(result);
+      return;
+    }
+
+    _showMessage(result.isUncertain ? _uncertainSendMessage : result.message);
+  }
+
+  /// Quita del composer el texto confirmado y conserva lo que se escribio a
+  /// continuacion durante el envio. Si el texto se reescribio no se toca.
+  void _removeSentTextFromComposer() {
+    final sentText = _pendingSendText;
+    final value = _messageController.value;
+    if (sentText.isEmpty || !value.text.startsWith(sentText)) {
+      return;
+    }
+
+    final remaining = value.text.substring(sentText.length).trimLeft();
+    final removedLength = value.text.length - remaining.length;
+    setState(() {
+      _messageController.value = TextEditingValue(
+        text: remaining,
+        selection: TextSelection.collapsed(
+          offset: (value.selection.extentOffset - removedLength).clamp(
+            0,
+            remaining.length,
+          ),
+        ),
+      );
+    });
+  }
+
+  void _showWebVideoUploadError(DiscussionMessageOperationResult result) {
+    _showCopyableErrorDialog(
+      '$_uncertainSendMessage\n\n'
+      '${result.message}\n\n'
+      'Tip tecnico: este error suele aparecer cuando el backend bloquea '
+      'CORS en POST/OPTIONS de /messages/files o cuando el gateway rechaza '
+      'el tamaño del video sin devolver cabeceras CORS.\n\n'
+      '${_buildWebUploadDiagnosticBlock()}',
+    );
   }
 
   bool _isNearBottomBeforeUpdate() {

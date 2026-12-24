@@ -84,6 +84,11 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
   /// siguiente pedida con el recorrido anterior se descarta.
   int _listGeneration = 0;
 
+  /// Ultimo detalle pedido. El tablero comparte el bloc entre los detalles que
+  /// se abren: la respuesta de uno anterior no puede reemplazar la seleccion
+  /// ni mostrar su error sobre el actual.
+  int _detailRequestId = 0;
+
   /// Ultima primera pagina pedida. Solo se aplica la respuesta de la ultima
   /// (las anteriores llegan fuera de orden o son de filtros previos).
   int _firstPageRequestId = 0;
@@ -374,10 +379,16 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
     LoadDiscussionEvent event,
     Emitter<DiscussionState> emit,
   ) async {
+    _detailRequestId += 1;
+    final requestId = _detailRequestId;
     emit(state.copyWith(status: DiscussionStatus.loading, errorMessage: ''));
 
     final requestReadMarkSequence = _readMarkSequence;
     final result = await _getDiscussion(event.id);
+
+    if (requestId != _detailRequestId) {
+      return;
+    }
 
     if (result is Success<Discussion>) {
       final selected = _applyConfirmedRead(

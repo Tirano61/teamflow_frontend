@@ -67,6 +67,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   String? _createdDiscussionId;
   int _attachmentUploadIndex = 0;
   bool _waitingForAttachmentUpload = false;
+  CreateDiscussionAttachmentMessageEvent? _attachmentUploadRequest;
 
   @override
   void initState() {
@@ -488,21 +489,19 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   }
 
   void _onDiscussionMessageStateChanged(BuildContext context, DiscussionMessageState state) {
-    if (!_waitingForAttachmentUpload) {
+    final result = state.operationResult;
+    if (!_waitingForAttachmentUpload || result == null || !identical(result.request, _attachmentUploadRequest)) {
       return;
     }
 
-    if (state.status == DiscussionMessageStatus.error && state.errorMessage.isNotEmpty && !state.isSending) {
+    _attachmentUploadRequest = null;
+    if (!result.isConfirmed) {
       setState(() {
         _submitInProgress = false;
         _submitFlowStage = _SubmitFlowStage.idle;
         _waitingForAttachmentUpload = false;
       });
-      _showMessage(state.errorMessage);
-      return;
-    }
-
-    if (state.status != DiscussionMessageStatus.success || state.isSending) {
+      _showMessage(result.message);
       return;
     }
 
@@ -543,7 +542,9 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
       _waitingForAttachmentUpload = true;
     });
 
-    context.read<DiscussionMessageBloc>().add(CreateDiscussionAttachmentMessageEvent(discussionId: discussionId, type: attachment.option.type, fileName: attachment.fileName, fileBytes: attachment.fileBytes));
+    final request = CreateDiscussionAttachmentMessageEvent(discussionId: discussionId, type: attachment.option.type, fileName: attachment.fileName, fileBytes: attachment.fileBytes);
+    _attachmentUploadRequest = request;
+    context.read<DiscussionMessageBloc>().add(request);
   }
 
   void _applyDiscussion(Discussion discussion) {
