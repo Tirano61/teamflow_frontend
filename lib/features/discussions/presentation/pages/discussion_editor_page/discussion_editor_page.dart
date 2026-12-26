@@ -15,6 +15,7 @@ import '../../../../work_modules/presentation/bloc/work_module_state.dart';
 import '../../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../../memberships/domain/entities/membership_role.dart';
 import '../../../../discussion_messages/domain/entities/discussion_message.dart';
+import '../../../../discussion_messages/domain/validation/discussion_message_rules.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_bloc.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_event.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_state.dart';
@@ -593,6 +594,12 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     final initialMessage = _initialMessageController.text.trim();
     if (!isEditing && initialMessage.isEmpty) {
       _showMessage('La descripcion inicial es obligatoria.');
+      return;
+    }
+
+    final messageLengthError = isEditing ? null : DiscussionMessageRules.validateContentLength(initialMessage);
+    if (messageLengthError != null) {
+      _showMessage(messageLengthError);
       return;
     }
 

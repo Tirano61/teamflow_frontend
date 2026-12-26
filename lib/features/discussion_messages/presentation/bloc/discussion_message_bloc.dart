@@ -10,6 +10,7 @@ import '../../domain/usecases/get_discussion_messages.dart' as get_uc;
 import '../../domain/usecases/upload_discussion_message_attachment.dart'
   as upload_attachment_uc;
 import '../../domain/usecases/update_discussion_message.dart' as update_uc;
+import '../../domain/validation/discussion_message_rules.dart';
 import 'discussion_message_event.dart';
 import 'discussion_message_list_request.dart';
 import 'discussion_message_operation_result.dart';
@@ -256,6 +257,12 @@ class DiscussionMessageBloc
       return;
     }
 
+    final lengthError = DiscussionMessageRules.validateContentLength(content);
+    if (lengthError != null) {
+      _emitRejected(emit, event, lengthError);
+      return;
+    }
+
     await _send(
       event,
       emit,
@@ -289,6 +296,14 @@ class DiscussionMessageBloc
         event,
         'Debes seleccionar un archivo valido para adjuntar.',
       );
+      return;
+    }
+
+    final lengthError = DiscussionMessageRules.validateContentLength(
+      event.content,
+    );
+    if (lengthError != null) {
+      _emitRejected(emit, event, lengthError);
       return;
     }
 
@@ -402,6 +417,12 @@ class DiscussionMessageBloc
     final content = event.content.trim();
     if (content.isEmpty) {
       _emitRejected(emit, event, 'El contenido del mensaje es obligatorio.');
+      return;
+    }
+
+    final lengthError = DiscussionMessageRules.validateContentLength(content);
+    if (lengthError != null) {
+      _emitRejected(emit, event, lengthError);
       return;
     }
 
