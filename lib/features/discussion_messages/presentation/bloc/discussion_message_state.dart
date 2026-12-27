@@ -1,5 +1,6 @@
 import '../../domain/entities/discussion_message.dart';
 import '../../domain/entities/discussion_message_page.dart';
+import '../../domain/entities/pending_message_send.dart';
 import 'discussion_message_operation_result.dart';
 
 enum DiscussionMessageStatus { initial, loading, success, error }
@@ -17,6 +18,7 @@ class DiscussionMessageState {
     this.updatingMessageId,
     this.deletingMessageId,
     this.operationResult,
+    this.pendingSends = const [],
   });
 
   /// Estado de la carga inicial de [activeDiscussionId]. Los fallos del resto
@@ -37,6 +39,10 @@ class DiscussionMessageState {
   /// Resultado de la ultima operacion terminada de [activeDiscussionId].
   final DiscussionMessageOperationResult? operationResult;
 
+  /// Envios de [activeDiscussionId] que no se confirmaron, en orden de
+  /// creacion. No incluye el que todavia le corresponde al composer.
+  final List<PendingMessageSend> pendingSends;
+
   bool get isDeleting => deletingMessageId != null;
 
   List<DiscussionMessage> get messages => page.data;
@@ -55,6 +61,7 @@ class DiscussionMessageState {
     String? deletingMessageId,
     bool clearDeletingMessageId = false,
     DiscussionMessageOperationResult? operationResult,
+    List<PendingMessageSend>? pendingSends,
   }) {
     return DiscussionMessageState(
       status: status ?? this.status,
@@ -72,6 +79,7 @@ class DiscussionMessageState {
           ? null
           : deletingMessageId ?? this.deletingMessageId,
       operationResult: operationResult ?? this.operationResult,
+      pendingSends: pendingSends ?? this.pendingSends,
     );
   }
 }

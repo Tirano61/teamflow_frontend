@@ -18,6 +18,7 @@ abstract class DiscussionMessageRemoteDataSource {
     required String discussionId,
     required DiscussionMessageType type,
     required String content,
+    required String idempotencyKey,
   });
 
   Future<DiscussionMessageModel> createAttachmentMessage({
@@ -25,6 +26,7 @@ abstract class DiscussionMessageRemoteDataSource {
     required DiscussionMessageType type,
     required String fileName,
     required List<int> fileBytes,
+    required String idempotencyKey,
     String? content,
   });
 
@@ -96,19 +98,26 @@ class DiscussionMessageRemoteDataSourceImpl
     required String discussionId,
     required DiscussionMessageType type,
     required String content,
+    required String idempotencyKey,
   }) async {
     final payload = DiscussionMessageModel.forCreate(
       type: type,
       content: content,
     );
 
-    final response = await _restClient.post<Object?>(
-      ApiEndpoints.discussionMessagesByDiscussionId(
-        _organizationId,
-        Uri.encodeComponent(discussionId),
-      ),
-      body: payload.toCreateJson(),
-    );
+    final RestResponse<Object?> response;
+    try {
+      response = await _restClient.post<Object?>(
+        ApiEndpoints.discussionMessagesByDiscussionId(
+          _organizationId,
+          Uri.encodeComponent(discussionId),
+        ),
+        body: payload.toCreateJson(),
+        headers: {_idempotencyKeyHeader: idempotencyKey},
+      );
+    } on HttpStatusException catch (error) {
+      throw _idempotencyExceptionFrom(error) ?? error;
+    }
 
     return DiscussionMessageModel.fromPayload(
       response.data,
@@ -122,6 +131,7 @@ class DiscussionMessageRemoteDataSourceImpl
     required DiscussionMessageType type,
     required String fileName,
     required List<int> fileBytes,
+    required String idempotencyKey,
     String? content,
   }) async {
     final normalizedFileName = fileName.trim();
@@ -155,7 +165,10 @@ class DiscussionMessageRemoteDataSourceImpl
         fileField: 'file',
         fileBytes: fileBytes,
         fileName: normalizedFileName,
+        headers: {_idempotencyKeyHeader: idempotencyKey},
       );
+    } on HttpStatusException catch (error) {
+      throw _idempotencyExceptionFrom(error) ?? error;
     } on NetworkException catch (error) {
       throw NetworkException(
         '${error.message}\n\n'
@@ -214,6 +227,23 @@ class DiscussionMessageRemoteDataSourceImpl
         Uri.encodeComponent(messageId),
       ),
     );
+  }
+
+  static const String _idempotencyKeyHeader = 'Idempotency-Key';
+
+  /// Rechazos propios de la idempotencia. El backend nombra el header en los
+  /// tres mensajes; cualquier otro 400, 409 o 410 no se reinterpreta.
+  DataException? _idempotencyExceptionFrom(HttpStatusException error) {
+    if (!error.message.contains(_idempotencyKeyHeader)) {
+      return null;
+    }
+
+    return switch (error.statusCode) {
+      400 => InvalidIdempotencyKeyException(error.message),
+      409 => IdempotencyConflictException(error.message),
+      410 => SentMessageDeletedException(error.message),
+      _ => null,
+    };
   }
 
   QueryParams _buildQueryParameters({

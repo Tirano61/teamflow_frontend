@@ -54,6 +54,31 @@ class InvalidRecoveryCodeFailure extends ValidationFailure {
   ]);
 }
 
+/// La app genero una clave de idempotencia invalida. Reintentar no sirve.
+class InvalidIdempotencyKeyFailure extends ValidationFailure {
+  const InvalidIdempotencyKeyFailure([
+    super.message = 'No se pudo enviar por un error interno de la aplicación.',
+  ]);
+}
+
+/// La clave del envio ya identifica otra solicitud: no se puede reintentar.
+class IdempotencyConflictFailure extends Failure {
+  const IdempotencyConflictFailure([
+    super.message =
+        'El servidor ya registró este envío con otro contenido. '
+        'No se volverá a enviar.',
+  ]);
+}
+
+/// El envio se habia guardado y despues se elimino: no se reenvia.
+class SentMessageDeletedFailure extends Failure {
+  const SentMessageDeletedFailure([
+    super.message =
+        'El mensaje se había enviado y después se eliminó. '
+        'No se volverá a enviar.',
+  ]);
+}
+
 class SessionRequiredFailure extends Failure {
   const SessionRequiredFailure([
     super.message = 'Sesion no iniciada. Inicia sesion para continuar.',

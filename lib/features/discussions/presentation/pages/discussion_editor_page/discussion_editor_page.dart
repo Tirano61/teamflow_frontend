@@ -18,6 +18,7 @@ import '../../../../discussion_messages/domain/entities/discussion_message.dart'
 import '../../../../discussion_messages/domain/validation/discussion_message_rules.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_bloc.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_event.dart';
+import '../../../../discussion_messages/presentation/bloc/discussion_message_operation_result.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_state.dart';
 import '../../../../components/domain/entities/component.dart';
 import '../../../../components/presentation/bloc/component_bloc.dart';
@@ -68,7 +69,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   String? _createdDiscussionId;
   int _attachmentUploadIndex = 0;
   bool _waitingForAttachmentUpload = false;
-  CreateDiscussionAttachmentMessageEvent? _attachmentUploadRequest;
+  DiscussionMessageEvent? _attachmentUploadRequest;
 
   @override
   void initState() {
@@ -497,15 +498,27 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
 
     _attachmentUploadRequest = null;
     if (!result.isConfirmed) {
+      // Incierto: `Reintentar adjuntos` repite la misma operacion. Rechazado:
+      // la clave es nula y el proximo intento es una operacion nueva.
+      _pendingAttachments[_attachmentUploadIndex].uncertainSendKey = result.isUncertain ? result.idempotencyKey : null;
+      if (result.outcome == DiscussionMessageOperationOutcome.unrepeatable) {
+        // Este adjunto no se puede volver a enviar: se sigue con el proximo.
+        _attachmentUploadIndex += 1;
+        if (_attachmentUploadIndex >= _pendingAttachments.length) {
+          _finishSubmitWithSuccess();
+          return;
+        }
+      }
       setState(() {
         _submitInProgress = false;
         _submitFlowStage = _SubmitFlowStage.idle;
         _waitingForAttachmentUpload = false;
       });
-      _showMessage(result.message);
+      _showMessage(result.isUncertain ? _uncertainAttachmentMessage : result.message);
       return;
     }
 
+    _pendingAttachments[_attachmentUploadIndex].uncertainSendKey = null;
     _attachmentUploadIndex += 1;
     if (_attachmentUploadIndex < _pendingAttachments.length) {
       _uploadNextAttachment();
@@ -514,6 +527,8 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
 
     _finishSubmitWithSuccess();
   }
+
+  static const String _uncertainAttachmentMessage = 'No pudimos confirmar si el adjunto se subió. "Reintentar adjuntos" no lo duplica; si sales, queda pendiente en la discussion.';
 
   bool get _isEditing => _idController.text.trim().isNotEmpty;
 
@@ -543,7 +558,10 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
       _waitingForAttachmentUpload = true;
     });
 
-    final request = CreateDiscussionAttachmentMessageEvent(discussionId: discussionId, type: attachment.option.type, fileName: attachment.fileName, fileBytes: attachment.fileBytes);
+    final uncertainSendKey = attachment.uncertainSendKey;
+    final DiscussionMessageEvent request = uncertainSendKey == null
+        ? CreateDiscussionAttachmentMessageEvent(discussionId: discussionId, type: attachment.option.type, fileName: attachment.fileName, fileBytes: attachment.fileBytes)
+        : RetryPendingMessageSendEvent(discussionId: discussionId, idempotencyKey: uncertainSendKey);
     _attachmentUploadRequest = request;
     context.read<DiscussionMessageBloc>().add(request);
   }
@@ -1088,11 +1106,14 @@ class _AttachmentPicker extends StatelessWidget {
 }
 
 class _PendingAttachment {
-  const _PendingAttachment({required this.option, required this.fileName, required this.fileBytes});
+  _PendingAttachment({required this.option, required this.fileName, required this.fileBytes});
 
   final _AttachmentOption option;
   final String fileName;
   final List<int> fileBytes;
+
+  /// Clave del envio de este adjunto si quedo sin confirmar.
+  String? uncertainSendKey;
 }
 
 enum _AttachmentOption {

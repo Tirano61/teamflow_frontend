@@ -14,6 +14,7 @@ abstract class DiscussionMessageRepository {
     required String discussionId,
     required DiscussionMessageType type,
     required String content,
+    required String idempotencyKey,
   });
 
   Future<Result<DiscussionMessage>> createAttachmentMessage({
@@ -21,6 +22,7 @@ abstract class DiscussionMessageRepository {
     required DiscussionMessageType type,
     required String fileName,
     required List<int> fileBytes,
+    required String idempotencyKey,
     String? content,
   });
 

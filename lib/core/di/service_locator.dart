@@ -51,10 +51,13 @@ import '../../features/discussions/domain/usecases/update_discussion_status.dart
 import '../../features/discussions/presentation/bloc/discussion_bloc.dart';
 import '../../features/discussion_messages/data/datasources/discussion_message_remote_data_source.dart';
 import '../../features/discussion_messages/data/repositories/discussion_message_repository_impl.dart';
+import '../../features/discussion_messages/data/repositories/in_memory_pending_message_send_store.dart';
 import '../../features/discussion_messages/domain/repositories/discussion_message_repository.dart';
+import '../../features/discussion_messages/domain/repositories/pending_message_send_store.dart';
 import '../../features/discussion_messages/domain/usecases/create_discussion_message.dart';
 import '../../features/discussion_messages/domain/usecases/delete_discussion_message.dart';
 import '../../features/discussion_messages/domain/usecases/get_discussion_messages.dart';
+import '../../features/discussion_messages/domain/usecases/send_discussion_message.dart';
 import '../../features/discussion_messages/domain/usecases/upload_discussion_message_attachment.dart';
 import '../../features/discussion_messages/domain/usecases/update_discussion_message.dart';
 import '../../features/discussion_messages/presentation/bloc/discussion_message_bloc.dart';
@@ -793,6 +796,21 @@ Future<void> configureDependencies() async {
   sl.registerLazySingleton<UploadDiscussionMessageAttachment>(
     () => UploadDiscussionMessageAttachment(sl<DiscussionMessageRepository>()),
   );
+  // Una instancia por ejecucion: los envios pendientes sobreviven al cierre
+  // de los blocs. `app.dart` la vacia al cerrarse la sesion.
+  sl.registerLazySingleton<PendingMessageSendStore>(
+    () => InMemoryPendingMessageSendStore(
+      organizationContext: sl<OrganizationContext>(),
+      currentUserId: () => sl<AuthSessionManager>().currentSession?.id,
+    ),
+  );
+  sl.registerLazySingleton<SendDiscussionMessage>(
+    () => SendDiscussionMessage(
+      createDiscussionMessage: sl<CreateDiscussionMessage>(),
+      uploadAttachment: sl<UploadDiscussionMessageAttachment>(),
+      pendingSends: sl<PendingMessageSendStore>(),
+    ),
+  );
   sl.registerLazySingleton<UpdateDiscussionMessage>(
     () => UpdateDiscussionMessage(sl<DiscussionMessageRepository>()),
   );
@@ -802,9 +820,8 @@ Future<void> configureDependencies() async {
   sl.registerFactory<DiscussionMessageBloc>(
     () => DiscussionMessageBloc(
       getDiscussionMessages: sl<GetDiscussionMessages>(),
-      createDiscussionMessage: sl<CreateDiscussionMessage>(),
-      uploadDiscussionMessageAttachment:
-          sl<UploadDiscussionMessageAttachment>(),
+      sendDiscussionMessage: sl<SendDiscussionMessage>(),
+      pendingSends: sl<PendingMessageSendStore>(),
       updateDiscussionMessage: sl<UpdateDiscussionMessage>(),
       deleteDiscussionMessage: sl<DeleteDiscussionMessage>(),
     ),
@@ -828,7 +845,8 @@ Future<void> configureDependencies() async {
       shareIntentDataSource: sl<ShareIntentDataSource>(),
       getDiscussions: sl<GetDiscussions>(),
       getDiscussion: sl<GetDiscussion>(),
-      uploadAttachment: sl<UploadDiscussionMessageAttachment>(),
+      sendDiscussionMessage: sl<SendDiscussionMessage>(),
+      pendingSends: sl<PendingMessageSendStore>(),
     ),
   );
 }

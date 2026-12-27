@@ -6,12 +6,16 @@ class CreateDiscussionMessageParams {
   const CreateDiscussionMessageParams({
     required this.discussionId,
     required this.content,
+    required this.idempotencyKey,
     this.type = DiscussionMessageType.text,
   });
 
   final String discussionId;
   final String content;
   final DiscussionMessageType type;
+
+  /// Identidad del envio: la misma en todos sus intentos.
+  final String idempotencyKey;
 }
 
 class CreateDiscussionMessage {
@@ -24,6 +28,7 @@ class CreateDiscussionMessage {
       discussionId: params.discussionId,
       type: params.type,
       content: params.content,
+      idempotencyKey: params.idempotencyKey,
     );
   }
 }

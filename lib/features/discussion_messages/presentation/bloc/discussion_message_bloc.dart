@@ -1,14 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/error/result.dart';
 import '../../domain/entities/discussion_message.dart';
 import '../../domain/entities/discussion_message_page.dart';
-import '../../domain/usecases/create_discussion_message.dart' as create_uc;
+import '../../domain/entities/pending_message_send.dart';
+import '../../domain/repositories/pending_message_send_store.dart';
 import '../../domain/usecases/delete_discussion_message.dart' as delete_uc;
 import '../../domain/usecases/get_discussion_messages.dart' as get_uc;
-import '../../domain/usecases/upload_discussion_message_attachment.dart'
-  as upload_attachment_uc;
+import '../../domain/usecases/send_discussion_message.dart';
 import '../../domain/usecases/update_discussion_message.dart' as update_uc;
 import '../../domain/validation/discussion_message_rules.dart';
 import 'discussion_message_event.dart';
@@ -20,14 +22,13 @@ class DiscussionMessageBloc
     extends Bloc<DiscussionMessageEvent, DiscussionMessageState> {
   DiscussionMessageBloc({
     required get_uc.GetDiscussionMessages getDiscussionMessages,
-    required create_uc.CreateDiscussionMessage createDiscussionMessage,
-    required upload_attachment_uc.UploadDiscussionMessageAttachment
-    uploadDiscussionMessageAttachment,
+    required SendDiscussionMessage sendDiscussionMessage,
+    required PendingMessageSendStore pendingSends,
     required update_uc.UpdateDiscussionMessage updateDiscussionMessage,
     required delete_uc.DeleteDiscussionMessage deleteDiscussionMessage,
   }) : _getDiscussionMessages = getDiscussionMessages,
-       _createDiscussionMessage = createDiscussionMessage,
-       _uploadDiscussionMessageAttachment = uploadDiscussionMessageAttachment,
+       _sendDiscussionMessage = sendDiscussionMessage,
+       _pendingSends = pendingSends,
        _updateDiscussionMessage = updateDiscussionMessage,
        _deleteDiscussionMessage = deleteDiscussionMessage,
        super(const DiscussionMessageState()) {
@@ -38,14 +39,33 @@ class DiscussionMessageBloc
     on<CreateDiscussionAttachmentMessageEvent>(
       _onCreateDiscussionAttachmentMessage,
     );
+    on<RetryPendingMessageSendEvent>(_onRetryPendingMessageSend);
+    on<DiscardPendingMessageSendEvent>(_onDiscardPendingMessageSend);
+    on<DetachMessageSendEvent>(_onDetachMessageSend);
+    on<PendingMessageSendsChangedEvent>(_onPendingMessageSendsChanged);
     on<UpdateDiscussionMessageEvent>(_onUpdateDiscussionMessage);
     on<DeleteDiscussionMessageEvent>(_onDeleteDiscussionMessage);
+
+    _pendingSendsSubscription = _pendingSends.changes.listen((change) {
+      add(
+        PendingMessageSendsChangedEvent(
+          discussionId:
+              change.confirmedMessage?.discussionId ?? state.activeDiscussionId,
+          confirmedMessage: _submittedKeys.contains(change.confirmedKey)
+              ? null
+              : change.confirmedMessage,
+        ),
+      );
+    });
   }
 
   final get_uc.GetDiscussionMessages _getDiscussionMessages;
-  final create_uc.CreateDiscussionMessage _createDiscussionMessage;
-  final upload_attachment_uc.UploadDiscussionMessageAttachment
-  _uploadDiscussionMessageAttachment;
+  final SendDiscussionMessage _sendDiscussionMessage;
+
+  /// Envios sin resolver de la sesion, compartidos con los demas blocs.
+  final PendingMessageSendStore _pendingSends;
+  late final StreamSubscription<PendingMessageSendsChange>
+  _pendingSendsSubscription;
   final update_uc.UpdateDiscussionMessage _updateDiscussionMessage;
   final delete_uc.DeleteDiscussionMessage _deleteDiscussionMessage;
 
@@ -59,6 +79,13 @@ class DiscussionMessageBloc
   /// Envio en curso de la discussion activa. Un envio que quedo atras al
   /// cambiar de discussion no puede liberar ni bloquear el composer actual.
   DiscussionMessageEvent? _activeSend;
+
+  /// Clave de [_activeSend]. Mientras lo tenga el composer no se muestra entre
+  /// los pendientes.
+  String? _activeSendKey;
+
+  /// Claves con algun intento hecho por este bloc, que ya aplica su resultado.
+  final Set<String> _submittedKeys = {};
   UpdateDiscussionMessageEvent? _activeUpdate;
 
   Future<void> _onLoadDiscussionMessages(
@@ -77,6 +104,7 @@ class DiscussionMessageBloc
     _loadGeneration += 1;
     if (changesDiscussion) {
       _activeSend = null;
+      _activeSendKey = null;
       _activeUpdate = null;
     }
 
@@ -94,6 +122,7 @@ class DiscussionMessageBloc
         isUpdating: _activeUpdate != null,
         clearUpdatingMessageId: _activeUpdate == null,
         clearDeletingMessageId: changesDiscussion,
+        pendingSends: _visiblePendingSends(event.discussionId),
       ),
     );
 
@@ -266,12 +295,9 @@ class DiscussionMessageBloc
     await _send(
       event,
       emit,
-      () => _createDiscussionMessage(
-        create_uc.CreateDiscussionMessageParams(
-          discussionId: event.discussionId,
-          content: content,
-          type: event.type,
-        ),
+      () => _sendDiscussionMessage.prepareText(
+        discussionId: event.discussionId,
+        content: content,
       ),
     );
   }
@@ -310,31 +336,39 @@ class DiscussionMessageBloc
     await _send(
       event,
       emit,
-      () => _uploadDiscussionMessageAttachment(
-        upload_attachment_uc.UploadDiscussionMessageAttachmentParams(
-          discussionId: event.discussionId,
-          type: event.type,
-          fileName: fileName,
-          fileBytes: event.fileBytes,
-          content: event.content?.trim(),
-        ),
+      () => _sendDiscussionMessage.prepareAttachment(
+        discussionId: event.discussionId,
+        type: event.type,
+        fileName: fileName,
+        fileBytes: event.fileBytes,
+        content: event.content,
       ),
     );
   }
 
-  /// Envia un mensaje (texto o adjunto) y publica su propio resultado, sin
-  /// depender del estado de las lecturas que esten en curso.
+  /// Crea la operacion de envio (texto o adjunto), hace su primer intento y
+  /// publica su propio resultado, sin depender del estado de las lecturas que
+  /// esten en curso.
   Future<void> _send(
     DiscussionMessageEvent event,
     Emitter<DiscussionMessageState> emit,
-    Future<Result<DiscussionMessage>> Function() request,
+    Result<PendingMessageSend> Function() prepare,
   ) async {
     // Una segunda pulsacion no puede crear otro mensaje.
     if (_activeSend != null) {
       return;
     }
 
+    final prepared = prepare();
+    if (prepared is FailureResult<PendingMessageSend>) {
+      _emitRejected(emit, event, prepared.failure.message);
+      return;
+    }
+
+    final key = (prepared as Success<PendingMessageSend>).data.idempotencyKey;
     _activeSend = event;
+    _activeSendKey = key;
+    _submittedKeys.add(key);
     emit(
       state.copyWith(
         // El editor sube adjuntos sin haber cargado antes la conversacion.
@@ -345,50 +379,179 @@ class DiscussionMessageBloc
       ),
     );
 
-    final result = await request();
+    final outcome = await _sendDiscussionMessage(key);
 
     final isActiveSend = identical(_activeSend, event);
     if (isActiveSend) {
       _activeSend = null;
+      _activeSendKey = null;
     }
 
-    if (result is Success<DiscussionMessage>) {
-      final created = result.data;
-      _recordConfirmedChange(
-        event.discussionId,
-        (read) => read.recordCreated(created),
-      );
-
-      if (state.activeDiscussionId != event.discussionId) {
-        return;
-      }
-
-      emit(
-        state.copyWith(
-          // Con la carga inicial pendiente el mensaje se suma al responder.
-          page: state.status == DiscussionMessageStatus.loading
-              ? null
-              : _pageWithCreated(created),
-          isSending: isActiveSend ? false : null,
-          operationResult: isActiveSend
-              ? DiscussionMessageOperationResult.confirmed(event)
-              : null,
-        ),
+    if (outcome is MessageSendConfirmed) {
+      _applyConfirmedMessage(
+        emit,
+        discussionId: event.discussionId,
+        message: outcome.message,
+        isSending: isActiveSend ? false : null,
+        operationResult: isActiveSend
+            ? DiscussionMessageOperationResult.confirmed(event)
+            : null,
       );
       return;
     }
 
-    if (result is FailureResult<DiscussionMessage> && isActiveSend) {
+    // Sin composer que la reciba (se cambio de discussion o se cerro), la
+    // operacion fallida queda entre los pendientes, tambien si fue rechazada.
+    if (!isActiveSend || isClosed) {
+      return;
+    }
+
+    if (outcome is MessageSendFailed) {
+      // Rechazo definitivo: el contenido sigue en el composer, que al volver a
+      // enviarlo crea otra operacion.
+      if (outcome.send.status == PendingMessageSendStatus.rejected) {
+        _pendingSends.remove(key);
+      }
+
       emit(
         state.copyWith(
           isSending: false,
           operationResult: DiscussionMessageOperationResult.sendFailure(
             event,
-            result.failure,
+            outcome,
           ),
+          pendingSends: _visiblePendingSends(state.activeDiscussionId),
         ),
       );
+      return;
     }
+
+    emit(state.copyWith(isSending: false));
+    _emitRejected(emit, event, _pendingSendUnavailableMessage);
+  }
+
+  /// Reintenta una operacion pendiente. No usa ni bloquea el composer: su
+  /// contenido puede ser ya el de otro mensaje.
+  Future<void> _onRetryPendingMessageSend(
+    RetryPendingMessageSendEvent event,
+    Emitter<DiscussionMessageState> emit,
+  ) async {
+    _submittedKeys.add(event.idempotencyKey);
+    final outcome = await _sendDiscussionMessage(event.idempotencyKey);
+
+    switch (outcome) {
+      case MessageSendAlreadyInProgress():
+        return;
+      case MessageSendConfirmed(:final message):
+        _applyConfirmedMessage(
+          emit,
+          discussionId: event.discussionId,
+          message: message,
+          operationResult: DiscussionMessageOperationResult.confirmed(event),
+        );
+      case MessageSendFailed():
+        if (state.activeDiscussionId != event.discussionId) {
+          return;
+        }
+        emit(
+          state.copyWith(
+            operationResult: DiscussionMessageOperationResult.sendFailure(
+              event,
+              outcome,
+            ),
+            pendingSends: _visiblePendingSends(event.discussionId),
+          ),
+        );
+      case MessageSendUnavailable():
+        _emitRejected(emit, event, _pendingSendUnavailableMessage);
+    }
+  }
+
+  void _onDiscardPendingMessageSend(
+    DiscardPendingMessageSendEvent event,
+    Emitter<DiscussionMessageState> emit,
+  ) {
+    // Con un intento en curso todavia no se sabe que se estaria descartando.
+    final send = _pendingSends.find(event.idempotencyKey);
+    if (send != null && !send.isSending) {
+      _pendingSends.remove(event.idempotencyKey);
+    }
+  }
+
+  void _onDetachMessageSend(
+    DetachMessageSendEvent event,
+    Emitter<DiscussionMessageState> emit,
+  ) {
+    if (!identical(_activeSend, event.request)) {
+      return;
+    }
+
+    _activeSend = null;
+    _activeSendKey = null;
+    emit(
+      state.copyWith(
+        isSending: false,
+        pendingSends: _visiblePendingSends(state.activeDiscussionId),
+      ),
+    );
+  }
+
+  void _onPendingMessageSendsChanged(
+    PendingMessageSendsChangedEvent event,
+    Emitter<DiscussionMessageState> emit,
+  ) {
+    final confirmed = event.confirmedMessage;
+    if (confirmed != null) {
+      _applyConfirmedMessage(
+        emit,
+        discussionId: event.discussionId,
+        message: confirmed,
+      );
+    }
+
+    emit(
+      state.copyWith(
+        pendingSends: _visiblePendingSends(state.activeDiscussionId),
+      ),
+    );
+  }
+
+  static const String _pendingSendUnavailableMessage =
+      'El envío pendiente ya no está disponible.';
+
+  List<PendingMessageSend> _visiblePendingSends(String discussionId) {
+    return _pendingSends
+        .forDiscussion(discussionId)
+        .where((send) => send.idempotencyKey != _activeSendKey)
+        .toList(growable: false);
+  }
+
+  /// Suma a la conversacion un mensaje que confirmo el backend. Si ya estaba
+  /// (un reintento devuelve el mensaje original) no lo duplica.
+  void _applyConfirmedMessage(
+    Emitter<DiscussionMessageState> emit, {
+    required String discussionId,
+    required DiscussionMessage message,
+    bool? isSending,
+    DiscussionMessageOperationResult? operationResult,
+  }) {
+    _recordConfirmedChange(discussionId, (read) => read.recordCreated(message));
+
+    if (state.activeDiscussionId != discussionId) {
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        // Con la carga inicial pendiente el mensaje se suma al responder.
+        page: state.status == DiscussionMessageStatus.loading
+            ? null
+            : _pageWithCreated(message),
+        isSending: isSending,
+        operationResult: operationResult,
+        pendingSends: _visiblePendingSends(discussionId),
+      ),
+    );
   }
 
   DiscussionMessagePage _pageWithCreated(DiscussionMessage created) {
@@ -662,6 +825,12 @@ class DiscussionMessageBloc
     });
 
     return List<DiscussionMessage>.unmodifiable(list);
+  }
+
+  @override
+  Future<void> close() async {
+    await _pendingSendsSubscription.cancel();
+    return super.close();
   }
 
   String _timestampNow() {

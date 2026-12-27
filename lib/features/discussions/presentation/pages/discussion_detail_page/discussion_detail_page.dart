@@ -16,6 +16,7 @@ import '../../../../work_modules/presentation/bloc/work_module_event.dart';
 import '../../../../work_modules/presentation/bloc/work_module_state.dart';
 import '../../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../../discussion_messages/domain/entities/discussion_message.dart';
+import '../../../../discussion_messages/domain/entities/pending_message_send.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_bloc.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_event.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_operation_result.dart';
@@ -46,6 +47,7 @@ import 'widgets/discussion_conversation_list.dart';
 import 'widgets/discussion_detail_dialogs.dart';
 import 'widgets/discussion_detail_header.dart';
 import 'widgets/discussion_missing_state.dart';
+import 'widgets/discussion_pending_sends.dart';
 
 class DiscussionDetailPage extends StatefulWidget {
   const DiscussionDetailPage({
@@ -74,6 +76,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   /// Contenido del composer cuando se despacho [_pendingSend]: es lo unico que
   /// se quita si el backend confirma el mensaje.
   String _pendingSendText = '';
+  late final DiscussionMessageBloc _messageBloc;
   DiscussionMessageOperationResult? _lastHandledResult;
   String? _markAsReadRequestedForDiscussionId;
   bool _routeObserverSubscribed = false;
@@ -92,8 +95,8 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   bool get _submittingEdit => _pendingEdit != null;
 
   static const String _uncertainSendMessage =
-      'No pudimos confirmar si el mensaje se envió. Revisa la conversación '
-      'antes de volver a enviarlo.';
+      'No pudimos confirmar si el mensaje se envió. Quedó pendiente sobre el '
+      'compositor: puedes reintentarlo sin duplicarlo.';
 
   static const int _maxWebVideoUploadBytes =
       120 * 1024 * 1024; // 120 MB para video en web.
@@ -104,10 +107,8 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     _lastKnownMessageCount = 0;
     // Con el panel del tablero el bloc sobrevive a esta pagina: su ultimo
     // resultado puede ser de una discussion anterior.
-    _lastHandledResult = context
-        .read<DiscussionMessageBloc>()
-        .state
-        .operationResult;
+    _messageBloc = context.read<DiscussionMessageBloc>();
+    _lastHandledResult = _messageBloc.state.operationResult;
     _setActiveDiscussionId(widget.discussionId);
     _loadCatalogs();
     _loadDiscussion();
@@ -154,6 +155,10 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       _routeObserverSubscribed = false;
     }
     _clearActiveDiscussionId();
+    final pendingSend = _pendingSend;
+    if (pendingSend != null && !_messageBloc.isClosed) {
+      _messageBloc.add(DetachMessageSendEvent(pendingSend));
+    }
     _messageController.dispose();
     _contentScrollController.dispose();
     _editingController?.dispose();
@@ -233,6 +238,16 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
                   },
                 );
               },
+            ),
+          ),
+          BlocSelector<DiscussionMessageBloc, DiscussionMessageState, List<PendingMessageSend>>(
+            selector: (state) => state.activeDiscussionId == widget.discussionId
+                ? state.pendingSends
+                : const [],
+            builder: (context, sends) => DiscussionPendingSends(
+              sends: sends,
+              onRetry: _retryPendingSend,
+              onDiscard: _discardPendingSend,
             ),
           ),
           DiscussionComposer(
@@ -547,6 +562,31 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     context.read<DiscussionMessageBloc>().add(event);
   }
 
+  void _retryPendingSend(PendingMessageSend send) {
+    _messageBloc.add(
+      RetryPendingMessageSendEvent(
+        discussionId: send.discussionId,
+        idempotencyKey: send.idempotencyKey,
+      ),
+    );
+  }
+
+  Future<void> _discardPendingSend(PendingMessageSend send) async {
+    if (send.status == PendingMessageSendStatus.uncertain) {
+      final confirmed = await showDiscardPendingSendDialog(context);
+      if (!mounted || confirmed != true) {
+        return;
+      }
+    }
+
+    _messageBloc.add(
+      DiscardPendingMessageSendEvent(
+        discussionId: send.discussionId,
+        idempotencyKey: send.idempotencyKey,
+      ),
+    );
+  }
+
   Future<void> _openAttachmentOptions() async {
     final AttachmentOption? selectedOption;
     if (isCompactLayout(context)) {
@@ -766,7 +806,14 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       return;
     }
 
-    _showMessage(result.isUncertain ? _uncertainSendMessage : result.message);
+    if (result.isUncertain) {
+      // Reintento sin confirmar: solo lectura, por si el original llego. El
+      // estado ya lo muestra la franja de pendientes.
+      _refreshMessagesOnly();
+      return;
+    }
+
+    _showMessage(result.message);
   }
 
   void _onSendFinished(DiscussionMessageOperationResult result) {
@@ -778,6 +825,12 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       _removeSentTextFromComposer();
       _scheduleScrollToBottom();
       return;
+    }
+
+    if (result.isHeldAsPending) {
+      // El contenido original ya esta en la franja de pendientes. Si quedara
+      // tambien en el composer, `Enviar` crearia otro mensaje igual.
+      _removeSentTextFromComposer();
     }
 
     if (result.isUncertain) {
@@ -793,10 +846,13 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       return;
     }
 
-    _showMessage(result.isUncertain ? _uncertainSendMessage : result.message);
+    // La franja de pendientes ya lo informa; un SnackBar taparia el composer.
+    if (!result.isHeldAsPending) {
+      _showMessage(result.message);
+    }
   }
 
-  /// Quita del composer el texto confirmado y conserva lo que se escribio a
+  /// Quita del composer el texto confirmado o pendiente y conserva lo que se escribio a
   /// continuacion durante el envio. Si el texto se reescribio no se toca.
   void _removeSentTextFromComposer() {
     final sentText = _pendingSendText;

@@ -1,4 +1,5 @@
-import '../../../../core/error/failure.dart';
+import '../../domain/entities/pending_message_send.dart';
+import '../../domain/usecases/send_discussion_message.dart';
 import 'discussion_message_event.dart';
 
 enum DiscussionMessageOperationOutcome {
@@ -10,6 +11,10 @@ enum DiscussionMessageOperationOutcome {
 
   /// Envio sin confirmacion: el backend pudo haber guardado el mensaje.
   uncertain,
+
+  /// Envio que no se puede repetir: su clave ya identifica otra solicitud
+  /// (409) o el mensaje se guardo y despues se elimino (410).
+  unrepeatable,
 }
 
 /// Resultado de una operacion concreta sobre los mensajes.
@@ -21,22 +26,38 @@ enum DiscussionMessageOperationOutcome {
 class DiscussionMessageOperationResult {
   const DiscussionMessageOperationResult.confirmed(this.request)
     : outcome = DiscussionMessageOperationOutcome.confirmed,
-      message = '';
+      message = '',
+      idempotencyKey = null;
 
   const DiscussionMessageOperationResult.rejected(this.request, this.message)
-    : outcome = DiscussionMessageOperationOutcome.rejected;
+    : outcome = DiscussionMessageOperationOutcome.rejected,
+      idempotencyKey = null;
 
-  const DiscussionMessageOperationResult.uncertain(this.request, this.message)
-    : outcome = DiscussionMessageOperationOutcome.uncertain;
+  const DiscussionMessageOperationResult._(
+    this.request,
+    this.outcome,
+    this.message,
+    this.idempotencyKey,
+  );
 
   /// Resultado de un envio (texto o adjunto) que termino con [failure].
   factory DiscussionMessageOperationResult.sendFailure(
     DiscussionMessageEvent request,
-    Failure failure,
+    MessageSendFailed failed,
   ) {
-    return _isDefinitiveRejection(failure)
-        ? DiscussionMessageOperationResult.rejected(request, failure.message)
-        : DiscussionMessageOperationResult.uncertain(request, failure.message);
+    return DiscussionMessageOperationResult._(
+      request,
+      switch (failed.send.status) {
+        PendingMessageSendStatus.rejected =>
+          DiscussionMessageOperationOutcome.rejected,
+        PendingMessageSendStatus.conflict || PendingMessageSendStatus.deleted =>
+          DiscussionMessageOperationOutcome.unrepeatable,
+        PendingMessageSendStatus.sending || PendingMessageSendStatus.uncertain =>
+          DiscussionMessageOperationOutcome.uncertain,
+      },
+      failed.failure.message,
+      failed.send.idempotencyKey,
+    );
   }
 
   final DiscussionMessageEvent request;
@@ -45,24 +66,16 @@ class DiscussionMessageOperationResult {
   /// Detalle del fallo; vacio si la operacion se confirmo.
   final String message;
 
+  /// Clave del envio fallido, para reintentarlo como la misma operacion.
+  final String? idempotencyKey;
+
   bool get isConfirmed =>
       outcome == DiscussionMessageOperationOutcome.confirmed;
 
   bool get isUncertain =>
       outcome == DiscussionMessageOperationOutcome.uncertain;
 
-  /// Solo es definitivo el rechazo que el backend respondio con un 4xx o el
-  /// que ocurrio antes de enviar la request. Un corte, un timeout, un 5xx o
-  /// una respuesta ilegible pueden llegar despues de guardar el mensaje.
-  static bool _isDefinitiveRejection(Failure failure) {
-    if (failure is ServerFailure) {
-      return failure.statusCode < 500;
-    }
-
-    return failure is ValidationFailure ||
-        failure is SessionRequiredFailure ||
-        failure is UnauthorizedFailure ||
-        failure is PermissionDeniedFailure ||
-        failure is OrganizationRequiredFailure;
-  }
+  /// El envio quedo entre los pendientes con su contenido original.
+  bool get isHeldAsPending =>
+      isUncertain || outcome == DiscussionMessageOperationOutcome.unrepeatable;
 }
