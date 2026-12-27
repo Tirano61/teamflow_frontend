@@ -47,6 +47,22 @@ class InvalidRecoveryCodeException extends ValidationException {
   const InvalidRecoveryCodeException(super.message);
 }
 
+/// 400: el backend no acepto el formato del header `Idempotency-Key`. Es un
+/// defecto de la app, no de lo que escribio el usuario.
+class InvalidIdempotencyKeyException extends ValidationException {
+  const InvalidIdempotencyKeyException(super.message);
+}
+
+/// 409: la `Idempotency-Key` ya se uso con otra solicitud.
+class IdempotencyConflictException extends DataException {
+  const IdempotencyConflictException(super.message);
+}
+
+/// 410: el mensaje creado con esa `Idempotency-Key` se elimino despues.
+class SentMessageDeletedException extends DataException {
+  const SentMessageDeletedException(super.message);
+}
+
 class SessionNotStartedException extends DataException {
   const SessionNotStartedException(super.message);
 }

@@ -8,7 +8,9 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
 import '../../../discussion_messages/domain/entities/discussion_message.dart';
-import '../../../discussion_messages/domain/usecases/upload_discussion_message_attachment.dart';
+import '../../../discussion_messages/domain/entities/pending_message_send.dart';
+import '../../../discussion_messages/domain/repositories/pending_message_send_store.dart';
+import '../../../discussion_messages/domain/usecases/send_discussion_message.dart';
 import '../../../discussions/domain/entities/discussion.dart';
 import '../../../discussions/domain/entities/discussion_filters.dart';
 import '../../../discussions/domain/entities/discussion_page.dart';
@@ -24,11 +26,13 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     required ShareIntentDataSource shareIntentDataSource,
     required GetDiscussions getDiscussions,
     required GetDiscussion getDiscussion,
-    required UploadDiscussionMessageAttachment uploadAttachment,
+    required SendDiscussionMessage sendDiscussionMessage,
+    required PendingMessageSendStore pendingSends,
   }) : _shareIntentDataSource = shareIntentDataSource,
        _getDiscussions = getDiscussions,
        _getDiscussion = getDiscussion,
-       _uploadAttachment = uploadAttachment,
+       _sendDiscussionMessage = sendDiscussionMessage,
+       _pendingSends = pendingSends,
        super(const ShareIntentState()) {
     on<InitializeShareIntentEvent>(_onInitialize);
     on<ShareIntentAuthStatusChangedEvent>(_onAuthStatusChanged);
@@ -45,7 +49,8 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
   final ShareIntentDataSource _shareIntentDataSource;
   final GetDiscussions _getDiscussions;
   final GetDiscussion _getDiscussion;
-  final UploadDiscussionMessageAttachment _uploadAttachment;
+  final SendDiscussionMessage _sendDiscussionMessage;
+  final PendingMessageSendStore _pendingSends;
 
   StreamSubscription<List<SharedMediaFile>>? _mediaStreamSubscription;
 
@@ -548,25 +553,49 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         );
       }
 
-      final result = await _uploadAttachment(
-        UploadDiscussionMessageAttachmentParams(
-          discussionId: discussionId,
-          type: pending.type,
-          fileName: pending.uploadFileName,
-          fileBytes: bytes,
-        ),
+      final prepared = _sendDiscussionMessage.prepareAttachment(
+        discussionId: discussionId,
+        type: pending.type,
+        fileName: pending.uploadFileName,
+        fileBytes: bytes,
       );
+      if (prepared is FailureResult<PendingMessageSend>) {
+        emit(
+          state.copyWith(
+            sendStatus: ShareIntentSendStatus.error,
+            sendErrorMessage: prepared.failure.message,
+          ),
+        );
+        return;
+      }
+
+      final key = (prepared as Success<PendingMessageSend>).data.idempotencyKey;
+      final outcome = await _sendDiscussionMessage(key);
+
+      // Rechazo definitivo: el contenido sigue en este composer y volver a
+      // enviarlo, quiza a otra discussion, es otra operacion.
+      final wasRejected =
+          outcome is MessageSendFailed &&
+          outcome.send.status == PendingMessageSendStatus.rejected;
+      if (wasRejected) {
+        _pendingSends.remove(key);
+      }
+
+      // Sin confirmar: el archivo ya quedo entre los envios pendientes de la
+      // discussion de destino, donde se reintenta con su misma clave.
+      final isHeld = outcome is MessageSendFailed && !wasRejected;
 
       if (generation != _contextGeneration) {
         await _applyStaleSendResult(
           emit,
-          succeeded: result is Success<DiscussionMessage>,
+          isConfirmed: outcome is MessageSendConfirmed,
+          isHeld: isHeld,
           sent: pending,
         );
         return;
       }
 
-      if (result is Success<DiscussionMessage>) {
+      if (outcome is MessageSendConfirmed || isHeld) {
         _traversalId++;
         emit(
           state.withoutDiscussionTraversal().copyWith(
@@ -577,20 +606,22 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
             lastSentDiscussionId: discussionId,
             sendSuccessVersion: state.sendSuccessVersion + 1,
             searchQuery: '',
+            infoMessage: isHeld ? _heldSendMessage : null,
+            infoMessageVersion: isHeld ? state.infoMessageVersion + 1 : null,
           ),
         );
         await _shareIntentDataSource.reset();
         return;
       }
 
-      if (result is FailureResult<DiscussionMessage>) {
-        emit(
-          state.copyWith(
-            sendStatus: ShareIntentSendStatus.error,
-            sendErrorMessage: result.failure.message,
-          ),
-        );
-      }
+      emit(
+        state.copyWith(
+          sendStatus: ShareIntentSendStatus.error,
+          sendErrorMessage: outcome is MessageSendFailed
+              ? outcome.failure.message
+              : 'No se pudo enviar el archivo compartido.',
+        ),
+      );
     } catch (_) {
       if (generation != _contextGeneration) {
         return;
@@ -607,13 +638,15 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
   /// Resultado de un envio que empezo en otro contexto de sesion (otra
   /// organizacion u otro usuario). No abre la discussion ni marca un envio
   /// exitoso en el contexto nuevo. Si el mismo contenido sigue pendiente y ya
-  /// se habia subido, se descarta con aviso para no compartirlo dos veces.
+  /// se habia subido, o pudo haberse subido, se quita con aviso para no
+  /// compartirlo dos veces.
   Future<void> _applyStaleSendResult(
     Emitter<ShareIntentState> emit, {
-    required bool succeeded,
+    required bool isConfirmed,
+    required bool isHeld,
     required SharedContent sent,
   }) async {
-    if (!succeeded ||
+    if (!(isConfirmed || isHeld) ||
         state.sendStatus == ShareIntentSendStatus.sending ||
         state.pendingContent?.signature != sent.signature) {
       return;
@@ -624,13 +657,18 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         clearPendingContent: true,
         clearSelectedDiscussion: true,
         sendErrorMessage: '',
-        infoMessage:
-            'El contenido compartido ya se habia enviado antes del cambio de organizacion.',
+        infoMessage: isConfirmed
+            ? 'El contenido compartido ya se habia enviado antes del cambio de organizacion.'
+            : 'No pudimos confirmar el envio del contenido compartido. Quedo pendiente en la discusion de la organizacion anterior.',
         infoMessageVersion: state.infoMessageVersion + 1,
       ),
     );
     await _shareIntentDataSource.reset();
   }
+
+  static const String _heldSendMessage =
+      'No pudimos confirmar si el archivo se envió. Quedó pendiente en la '
+      'discusión: puedes reintentarlo sin duplicarlo.';
 
   Future<void> _onCancel(
     ShareIntentCancelEvent event,
