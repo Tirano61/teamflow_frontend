@@ -5,7 +5,7 @@ Como el detalle de una discussion decide que respuestas puede aplicar y que hace
 - la respuesta tardia de una discussion reemplazaba los mensajes de otra abierta despues en el panel del tablero;
 - un error al cargar mas mensajes impedia limpiar el composer despues de un envio confirmado.
 
-El contrato HTTP es el del backend (`teamflow_backend/docs/workspace-endpoints.md`, seccion de mensajes) y no cambio.
+El contrato HTTP es el del backend (`teamflow_backend/docs/workspace-endpoints.md`, seccion de mensajes). Desde el Prompt 61 los envios usan `Idempotency-Key` (seccion "Idempotencia del envio" de ese documento): ver "Envios pendientes e idempotencia".
 
 ## Ciclo de vida
 
@@ -29,25 +29,70 @@ Los handlers del bloc corren en paralelo, asi que el orden de llegada no dice na
 | Resultado | Cuando | Composer |
 | --- | --- | --- |
 | `confirmed` | El backend respondio 201. | Se quita el texto enviado. |
-| `rejected` | Rechazo 4xx, o fallo antes de enviar. | Se conserva el texto y se muestra el error. |
-| `uncertain` (solo envios) | Timeout, corte, 5xx o respuesta ilegible: el mensaje pudo guardarse. | Se conserva el texto, se avisa que no se pudo confirmar y se vuelve a leer la conversacion. |
+| `rejected` | Rechazo 4xx sin ningun intento incierto antes, o fallo antes de enviar. | Se conserva el texto y se muestra el error. |
+| `uncertain` (solo envios) | Timeout, corte, 5xx o respuesta ilegible: el mensaje pudo guardarse. | El texto pasa a la franja de pendientes, que lo informa, y se vuelve a leer la conversacion. |
+| `unrepeatable` (solo envios) | 409 o 410 de idempotencia. | El texto pasa a la franja, sin `Reintentar`. |
 
 La pagina reconoce el resultado de su envio comparando el evento, de modo que el error de otra operacion no lo cancela. El refresh es silencioso: si falla, se conserva lo que ya se mostraba.
 
+## Envios pendientes e idempotencia
+
+### Identidad de un envio
+
+Cada envio es un `PendingMessageSend`: clave UUID v4, usuario, organizacion, discussion, tipo, texto y, en adjuntos, nombre y bytes exactos (los de la imagen ya optimizada). Lo crea `SendDiscussionMessage.prepareText` / `prepareAttachment` una sola vez; `SendDiscussionMessage(clave)` hace un intento con esos datos guardados. Es el unico camino para enviar, tambien desde el editor y desde compartir contenido.
+
+- La clave viaja en `Idempotency-Key` solo en `POST .../messages` y `POST .../messages/files`. La repeticion interna del cliente HTTP tras renovar el Access Token usa la misma.
+- Un reintento manda siempre la operacion original. Nunca lee el composer.
+- Un texto nuevo, aunque sea igual, es otra operacion con otra clave.
+- Todo 201 confirma el envio. `Idempotency-Replayed` no se lee: es informativo y en Web no es accesible (el backend no lo expone por CORS). El mensaje se incorpora por `id`, asi que un reintento no lo duplica en pantalla.
+
+### Franja de pendientes
+
+`DiscussionPendingSends`, sobre el composer, muestra los envios sin confirmar de la discussion:
+
+| Estado | Cuando | Acciones |
+| --- | --- | --- |
+| `sending` | Reintento en curso, o envio cuyo composer se cerro. | Ninguna. |
+| `uncertain` | Algun intento pudo guardarse. | `Reintentar`, `Descartar` (con confirmacion). |
+| `rejected` | Rechazo definitivo de un envio cuyo composer ya no estaba. | `Reintentar`, `Descartar`. |
+| `conflict` | 409: la clave ya identifica otra solicitud. | `Descartar`. |
+| `deleted` | 410: se habia guardado y su autor lo elimino. | `Descartar`. |
+
+- El composer queda libre para otro mensaje, tambien durante un reintento.
+- Despues de un intento incierto, un 401, 403, 404, 429 o cualquier otro rechazo de un reintento **no** prueba que el original no se guardo: sigue `uncertain`. Solo lo resuelven 201, 409 y 410.
+- 409 y 410 se reconocen por el codigo y porque el mensaje nombra `Idempotency-Key`; otro 409 es un rechazo comun. Nunca se cambia la clave ni se reenvia. Un 400 por la clave es un defecto de la app y se informa como error interno.
+- `Descartar` olvida la operacion en el dispositivo. No elimina el mensaje si el servidor llego a guardarlo.
+- La conversacion no permite saber si un pendiente se guardo: el `GET` no devuelve la clave. No se adivina por el texto; lo resuelve `Reintentar`.
+
+### Cuanto duran
+
+`PendingMessageSendStore` es una instancia por ejecucion de la app, **solo en memoria**:
+
+- sobreviven al cambio de discussion, al cierre del panel o de la ruta y a la reconstruccion de widgets;
+- **cambio de organizacion**: se conservan, pero solo se ven y se pueden reintentar con su organizacion activa;
+- **logout, sesion revocada o cambio de cuenta**: se eliminan. Una respuesta tardia no los repone;
+- **reinicio de la app o recarga de la pagina**: se pierden con sus claves. Si el mensaje se habia guardado aparece en la conversacion; si no, hay que escribirlo de nuevo. Guardarlos en disco exigiria definir cifrado, limites de tamano y limpieza de contenido privado.
+
+No hay cola en segundo plano ni reintentos automaticos. No se escriben claves ni contenido en logs.
+
 ## Composer
 
-- Al confirmarse el envio se quita solo el texto que se envio. Lo que se escribio **a continuacion** mientras tanto se conserva; si el texto se modifico de otra forma, no se toca.
+- Al confirmarse el envio, o al pasar a pendientes, se quita solo el texto que se envio. Lo que se escribio **a continuacion** mientras tanto se conserva; si el texto se modifico de otra forma, no se toca.
 - Una segunda pulsacion de `Enviar` no crea otro mensaje mientras haya un envio en curso.
 - Un envio nunca se reintenta solo.
-- **Adjuntos**: usan el mismo camino; el texto del composer viaja como epigrafe y sigue las mismas reglas. A diferencia del texto, el archivo se sube al elegirlo y no queda seleccionado: si falla hay que elegirlo de nuevo. En el editor los archivos elegidos si se conservan para `Reintentar adjuntos`.
+- **Adjuntos**: usan el mismo camino; el texto del composer viaja como epigrafe y sigue las mismas reglas. A diferencia del texto, el archivo se sube al elegirlo y no queda seleccionado: si falla hay que elegirlo de nuevo. Un adjunto con resultado incierto si se conserva, en la franja de pendientes.
+- **Editor**: cada adjunto es una operacion con su clave. `Reintentar adjuntos` repite la misma operacion si quedo incierta y no vuelve a subir los confirmados; si se sale, el incierto queda en la franja de la discussion. Uno que no se puede repetir (409 o 410) se saltea.
 
 ## Limitaciones conocidas
 
-- **Sin idempotencia**: el backend no puede reconocer un envio repetido. Tras un resultado incierto, si la persona reenvia un mensaje que si se guardo, queda duplicado. Requiere un cambio de contrato.
+- La creacion de una discussion (`POST .../discussions`, con su mensaje inicial) no tiene idempotencia en el backend: repetirla tras un resultado incierto puede duplicarla.
+- El cliente HTTP corta a los 15 segundos, tambien las subidas. Con un archivo grande y una red lenta, cada reintento vuelve a subir todo y puede quedar otra vez incierto: no duplica, pero puede no confirmarse nunca.
+- Los archivos pendientes ocupan memoria hasta que se confirman o se descartan.
+- Escribir de nuevo a mano un mensaje pendiente crea otro mensaje: es otra operacion.
 - Sin conexion tambien se informa como incierto: el cliente HTTP no distingue si la request llego a salir.
 - El refresh lee la primera pagina (los 50 mensajes mas antiguos). En conversaciones mas largas descarta las paginas ya cargadas, y para comprobar un envio incierto puede hacer falta `Cargar mas`.
-- Si se abandona la discussion (se abre otra, se cierra el panel o se vuelve atras) con un envio en curso que falla, el texto se pierde con ese composer. El fallo no se informa si se abre otra discussion o se sale del detalle.
-- El editor de discussions todavia muestra como error definitivo un adjunto con resultado incierto: `Reintentar adjuntos` puede duplicarlo.
+- Si se abandona la discussion con un envio en curso que falla, el fallo no se avisa en ese momento: queda en la franja de pendientes al volver a abrirla.
+- Si se sale del editor con adjuntos rechazados o todavia no enviados, esos archivos se pierden y hay que elegirlos de nuevo desde el detalle.
 - Los textos de error que no son de envios inciertos siguen siendo los del cliente HTTP o del backend.
 
 Tambien siguen abiertos otros hallazgos de la auditoria del Prompt 58, fuera del alcance de esta correccion:

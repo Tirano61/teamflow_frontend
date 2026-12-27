@@ -28,9 +28,9 @@ El contrato HTTP es el del backend: `teamflow_backend/docs/workspace-endpoints.m
 | --- | --- | --- |
 | `GET /organizations/:organizationId/workspace/discussions?limit=50[&cursor=...]` | Paginas del selector. | Sin filtros. `items`, `pageInfo.nextCursor`, `pageInfo.hasNextPage` y `summary.total` (solo en la primera pagina). Orden `createdAt` DESC, `id` ASC. |
 | `GET /organizations/:organizationId/workspace/discussions/:id` | Preseleccion de la discussion abierta cuando llego el contenido, si no esta en la primera pagina. | 404 o 403: no se preselecciona nada. |
-| `POST /organizations/:organizationId/workspace/discussions/:id/messages/files` | Envio (sin cambios en este prompt). | Membership `ACTIVE`, cualquier role. |
+| `POST /organizations/:organizationId/workspace/discussions/:id/messages/files` | Envio, con `Idempotency-Key` desde el Prompt 61. | Membership `ACTIVE`, cualquier role. |
 
-Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscussions`, `GetDiscussion`, `UploadDiscussionMessageAttachment`).
+Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscussions`, `GetDiscussion`, `SendDiscussionMessage`).
 
 ## Paginacion y cursor
 
@@ -61,7 +61,9 @@ Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscu
 - Preseleccion: la discussion que estaba abierta al llegar el contenido se preselecciona si esta en la primera pagina o, si no, pidiendola por id. Nunca reemplaza una eleccion posterior del usuario.
 - Cargar mas paginas no toca el contenido pendiente ni la seleccion.
 - Un envio a la vez: mientras se envia, el destino no se puede cambiar y un segundo toque de `Enviar` no vuelve a subir el archivo. El envio **no se reintenta** automaticamente.
-- Si el envio falla (por ejemplo 404 `Discussion not found` porque la discussion se elimino), se muestra el error y se conservan el contenido y la seleccion para elegir otra o reintentar.
+- Si el backend rechaza el envio (por ejemplo 404 `Discussion not found` porque la discussion se elimino), se muestra el error y se conservan el contenido y la seleccion para elegir otra o reintentar. Volver a enviar es una operacion nueva, con otra clave.
+- **Resultado incierto** (timeout, corte, 5xx): el archivo, con sus bytes y su clave UUID v4, pasa a los envios pendientes de la discussion de destino. El composer se cierra, se abre esa discussion con un aviso y desde su franja se reintenta sin duplicar o se descarta. Ver "Envios pendientes e idempotencia" en `discussion-detail.md`. No queda en el composer: elegir otro destino desde ahi podria dejar el archivo en dos discussions.
+- Cada archivo compartido es una operacion con su propia clave. No se admiten lotes (`SEND_MULTIPLE`).
 - Los permisos son los del backend: cualquier Membership `ACTIVE` puede listar y enviar archivos.
 
 ## Errores y recuperacion
@@ -88,7 +90,7 @@ Los mensajes provienen del mapeo de `Failure` existente.
 - **logout o cambio de cuenta**: descarta el contenido pendiente con el aviso "Se descarto el contenido compartido al cerrar la sesion.". Una respuesta tardia con credenciales anteriores no se aplica;
 - **usuario sin organizaciones**: el contenido queda pendiente y no se piden discussions.
 
-Si un envio empezo en otro contexto y ya se habia subido, su resultado no abre la discussion en el contexto nuevo; si el mismo contenido seguia pendiente se descarta con aviso para no compartirlo dos veces.
+Si un envio empezo en otro contexto y ya se habia subido, su resultado no abre la discussion en el contexto nuevo; si el mismo contenido seguia pendiente se descarta con aviso para no compartirlo dos veces. Si quedo incierto, tambien: sigue entre los pendientes de su discussion y se puede reintentar al volver a esa organizacion. Con logout o cambio de cuenta los pendientes se eliminan.
 
 ## Estado y ciclo de vida
 
@@ -104,7 +106,7 @@ Si un envio empezo en otro contexto y ya se habia subido, su resultado no abre l
 | `ShareIntentComposePage` | `.../pages/share_intent_compose_page.dart` | Vista previa, campo de destino que abre el selector, errores de la primera pagina y del envio, `Cancelar` / `Enviar`. |
 | `ShareDiscussionPickerSheet` | `.../widgets/share_discussion_picker_sheet.dart` | Bottom sheet del selector: lista, filtro local, resumen, estados vacio/carga/error, pie de paginacion y aviso de recorrido reiniciado. |
 | `DiscussionInfiniteScroll`, `DiscussionLoadMoreFooter.values` | `lib/features/discussions/presentation/pages/discussions_page/widgets/` | Reutilizados del tablero (el pie recibe valores en lugar de `DiscussionState`). |
-| `GetDiscussions`, `GetDiscussion`, `UploadDiscussionMessageAttachment` | casos de uso existentes | Sin cambios. |
+| `GetDiscussions`, `GetDiscussion`, `SendDiscussionMessage` | casos de uso existentes | Listado, preseleccion y envio (el mismo del detalle). |
 
 ## Pruebas manuales (Prompt 57, 12/12/2026)
 
