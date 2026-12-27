@@ -807,11 +807,13 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     }
 
     if (result.isUncertain) {
-      // Reintento sin confirmar: solo lectura, por si el original llego.
+      // Reintento sin confirmar: solo lectura, por si el original llego. El
+      // estado ya lo muestra la franja de pendientes.
       _refreshMessagesOnly();
+      return;
     }
 
-    _showMessage(result.isUncertain ? _uncertainSendMessage : result.message);
+    _showMessage(result.message);
   }
 
   void _onSendFinished(DiscussionMessageOperationResult result) {
@@ -844,7 +846,10 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       return;
     }
 
-    _showMessage(result.isUncertain ? _uncertainSendMessage : result.message);
+    // La franja de pendientes ya lo informa; un SnackBar taparia el composer.
+    if (!result.isHeldAsPending) {
+      _showMessage(result.message);
+    }
   }
 
   /// Quita del composer el texto confirmado o pendiente y conserva lo que se escribio a
