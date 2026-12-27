@@ -54,13 +54,17 @@ class HttpRestClient implements RestClient {
     String path, {
     Object? body,
     QueryParams? queryParameters,
+    Map<String, String>? headers,
   }) {
     final encodedBody = _encodeBody(body);
     return _execute<T>(
       path: path,
       queryParameters: queryParameters,
-      send: (uri, headers) =>
-          _client.post(uri, headers: headers, body: encodedBody),
+      send: (uri, clientHeaders) => _client.post(
+        uri,
+        headers: {...?headers, ...clientHeaders},
+        body: encodedBody,
+      ),
     );
   }
 
@@ -72,16 +76,17 @@ class HttpRestClient implements RestClient {
     required List<int> fileBytes,
     required String fileName,
     QueryParams? queryParameters,
+    Map<String, String>? headers,
   }) {
     return _execute<T>(
       path: path,
       queryParameters: queryParameters,
       // Un `MultipartRequest` no se puede reenviar: cada intento arma uno
       // nuevo. El `Content-Type` (con el boundary) lo pone el propio request.
-      send: (uri, headers) async {
+      send: (uri, clientHeaders) async {
         final request = http.MultipartRequest('POST', uri);
         request.headers.addAll(
-          Map<String, String>.of(headers)..remove('Content-Type'),
+          {...?headers, ...clientHeaders}..remove('Content-Type'),
         );
         request.fields.addAll(fields);
         request.files.add(
