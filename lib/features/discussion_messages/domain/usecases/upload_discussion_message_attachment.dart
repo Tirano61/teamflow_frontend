@@ -8,6 +8,7 @@ class UploadDiscussionMessageAttachmentParams {
     required this.type,
     required this.fileName,
     required this.fileBytes,
+    required this.idempotencyKey,
     this.content,
   });
 
@@ -16,6 +17,9 @@ class UploadDiscussionMessageAttachmentParams {
   final String fileName;
   final List<int> fileBytes;
   final String? content;
+
+  /// Identidad del envio: la misma en todos sus intentos.
+  final String idempotencyKey;
 }
 
 class UploadDiscussionMessageAttachment {
@@ -32,6 +36,7 @@ class UploadDiscussionMessageAttachment {
       fileName: params.fileName,
       fileBytes: params.fileBytes,
       content: params.content,
+      idempotencyKey: params.idempotencyKey,
     );
   }
 }

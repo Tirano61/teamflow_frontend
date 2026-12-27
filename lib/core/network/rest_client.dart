@@ -10,10 +10,12 @@ class RestResponse<T> {
 abstract class RestClient {
   Future<RestResponse<T>> get<T>(String path, {QueryParams? queryParameters});
 
+  /// [headers] se suma a los del cliente, sin poder reemplazarlos.
   Future<RestResponse<T>> post<T>(
     String path, {
     Object? body,
     QueryParams? queryParameters,
+    Map<String, String>? headers,
   });
 
   Future<RestResponse<T>> postMultipart<T>(
@@ -23,6 +25,7 @@ abstract class RestClient {
     required List<int> fileBytes,
     required String fileName,
     QueryParams? queryParameters,
+    Map<String, String>? headers,
   });
 
   Future<RestResponse<T>> put<T>(

@@ -24,6 +24,20 @@ Failure mapExceptionToFailure(Object error) {
     return InvalidRecoveryCodeFailure(error.message);
   }
 
+  // Subclase de ValidationException. En estos tres casos el texto del backend
+  // es tecnico y esta en ingles: se usa el de la Failure.
+  if (error is InvalidIdempotencyKeyException) {
+    return const InvalidIdempotencyKeyFailure();
+  }
+
+  if (error is IdempotencyConflictException) {
+    return const IdempotencyConflictFailure();
+  }
+
+  if (error is SentMessageDeletedException) {
+    return const SentMessageDeletedFailure();
+  }
+
   if (error is ValidationException) {
     return ValidationFailure(error.message);
   }

@@ -37,12 +37,14 @@ class DiscussionMessageRepositoryImpl implements DiscussionMessageRepository {
     required String discussionId,
     required DiscussionMessageType type,
     required String content,
+    required String idempotencyKey,
   }) async {
     try {
       final model = await _remoteDataSource.createMessage(
         discussionId: discussionId,
         type: type,
         content: content,
+        idempotencyKey: idempotencyKey,
       );
       return Success<DiscussionMessage>(model.toEntity());
     } catch (error) {
@@ -56,6 +58,7 @@ class DiscussionMessageRepositoryImpl implements DiscussionMessageRepository {
     required DiscussionMessageType type,
     required String fileName,
     required List<int> fileBytes,
+    required String idempotencyKey,
     String? content,
   }) async {
     try {
@@ -65,6 +68,7 @@ class DiscussionMessageRepositoryImpl implements DiscussionMessageRepository {
         fileName: fileName,
         fileBytes: fileBytes,
         content: content,
+        idempotencyKey: idempotencyKey,
       );
       return Success<DiscussionMessage>(model.toEntity());
     } catch (error) {

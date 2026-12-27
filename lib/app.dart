@@ -10,6 +10,7 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
 import 'features/auth/presentation/bloc/auth_event.dart';
 import 'features/auth/presentation/bloc/auth_state.dart';
+import 'features/discussion_messages/domain/repositories/pending_message_send_store.dart';
 import 'features/discussions/presentation/pages/discussion_route_args.dart';
 import 'features/notifications/presentation/bloc/notification_bloc.dart';
 import 'features/notifications/presentation/bloc/notification_event.dart';
@@ -171,6 +172,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void _syncSessionDependents() {
     final state = _authBloc.state;
     final isAuthenticated = state.isAuthenticated;
+    if (!isAuthenticated) {
+      // Textos y archivos sin confirmar: no quedan para otra cuenta.
+      sl<PendingMessageSendStore>().clear();
+    }
+
     final isSplashActive = AppRouter.isBrandingSplashActive.value;
     final isWorkspaceReady =
         isAuthenticated &&
