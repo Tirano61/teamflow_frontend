@@ -75,6 +75,23 @@ Cada envio es un `PendingMessageSend`: clave UUID v4, usuario, organizacion, dis
 
 No hay cola en segundo plano ni reintentos automaticos. No se escriben claves ni contenido en logs.
 
+## Largo maximo de los textos
+
+El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La app aplica el mismo limite con `DiscussionMessageRules.validateContentLength` en:
+
+| Texto | Donde se valida | Si lo supera |
+| --- | --- | --- |
+| Mensaje de texto | `DiscussionMessageBloc` | No se envia y el texto queda en el composer. |
+| Texto que acompana a un archivo | `DiscussionMessageBloc` | No se sube el archivo y el texto queda en el composer. El archivo hay que elegirlo de nuevo. |
+| Edicion de un mensaje | `DiscussionMessageBloc` | No se guarda y la edicion queda abierta con su texto. |
+| Descripcion inicial al crear una discussion | `DiscussionEditorPage` | No se crea la discussion y el formulario queda como estaba. |
+
+- El texto **no se recorta** para que entre: se informa el error y lo corrige el usuario. Solo se quitan, como siempre, los espacios exteriores, que no cuentan para el limite.
+- La validacion ocurre **antes** de crear la operacion de envio: un texto rechazado no genera clave de idempotencia, no queda entre los pendientes y no hace ninguna request.
+- `Reintentar` no vuelve a validar: manda la operacion original, que ya habia pasado el control.
+- Los caracteres se cuentan como el backend (`isLength` de validator.js): por puntos de codigo Unicode, sin los selectores de variacion. Un emoji simple cuenta 1; uno compuesto, como una familia, cuenta cada una de sus partes.
+- El backend sigue siendo quien decide.
+
 ## Composer
 
 - Al confirmarse el envio, o al pasar a pendientes, se quita solo el texto que se envio. Lo que se escribio **a continuacion** mientras tanto se conserva; si el texto se modifico de otra forma, no se toca.
