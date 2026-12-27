@@ -351,6 +351,30 @@ Future<Set<String>?> showDiscussionAssignmentsSheet({
   );
 }
 
+/// Confirma que se quite un envio que pudo haberse guardado.
+Future<bool?> showDiscardPendingSendDialog(BuildContext context) {
+  return showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Descartar envío pendiente'),
+      content: const Text(
+        'Se quita solo de este dispositivo. Si el servidor ya lo había '
+        'guardado, el mensaje sigue en la conversación.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancelar'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Descartar'),
+        ),
+      ],
+    ),
+  );
+}
+
 Future<bool?> showDeleteDiscussionMessageDialog({
   required BuildContext context,
   required bool isAttachment,
