@@ -45,6 +45,9 @@ class _WorkspaceMembersScaffoldState extends State<WorkspaceMembersScaffold> {
   /// Panel integrado visible. Solo aplica en pantallas anchas.
   bool _panelVisible = false;
 
+  /// Panel temporal (`endDrawer`) abierto. Solo aplica en pantallas angostas.
+  bool _drawerOpen = false;
+
   void _onMembersPressed({required bool inline}) {
     if (inline) {
       setState(() {
@@ -66,48 +69,67 @@ class _WorkspaceMembersScaffoldState extends State<WorkspaceMembersScaffold> {
     _scaffoldKey.currentState?.closeEndDrawer();
   }
 
+  void _onDrawerChanged(bool isOpen) {
+    setState(() {
+      _drawerOpen = isOpen;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final inline = screenWidth >= AppBreakpoints.membersPanel;
     final showInlinePanel = inline && _panelVisible;
 
-    return Scaffold(
-      key: _scaffoldKey,
-      appBar: AppBar(
-        title: widget.title,
-        actions: [
-          _MembersAction(
-            selected: showInlinePanel,
-            compact: screenWidth < AppBreakpoints.compact,
-            onPressed: () => _onMembersPressed(inline: inline),
-          ),
-          ...widget.actions,
-        ],
-      ),
-      endDrawer: inline
-          ? null
-          : Drawer(
-              width: math.min(320, screenWidth * 0.85),
-              child: SafeArea(
-                child: WorkspaceMembersPanel(onClose: _closeDrawer),
-              ),
+    // Con el Atras predictivo de Android el sistema solo le pasa Atras a
+    // Flutter si una ruta avisa que lo maneja, y el historial local del
+    // `Drawer` no avisa: en la ruta raiz, Atras cerraba la app con el panel
+    // abierto. `PopScope` si avisa.
+    return PopScope<Object?>(
+      canPop: inline || !_drawerOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _closeDrawer();
+        }
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        appBar: AppBar(
+          title: widget.title,
+          actions: [
+            _MembersAction(
+              selected: showInlinePanel,
+              compact: screenWidth < AppBreakpoints.compact,
+              onPressed: () => _onMembersPressed(inline: inline),
             ),
-      floatingActionButton: widget.floatingActionButton,
-      // El contenido es siempre el primer hijo del Row: mostrar u ocultar el
-      // panel no reconstruye su subarbol ni pierde su estado.
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: widget.body),
-          if (showInlinePanel) ...[
-            const VerticalDivider(width: 1),
-            SizedBox(
-              width: WorkspaceMembersPanel.width,
-              child: WorkspaceMembersPanel(onClose: _hideInlinePanel),
-            ),
+            ...widget.actions,
           ],
-        ],
+        ),
+        onEndDrawerChanged: _onDrawerChanged,
+        endDrawer: inline
+            ? null
+            : Drawer(
+                width: math.min(320, screenWidth * 0.85),
+                child: SafeArea(
+                  child: WorkspaceMembersPanel(onClose: _closeDrawer),
+                ),
+              ),
+        floatingActionButton: widget.floatingActionButton,
+        // El contenido es siempre el primer hijo del Row: mostrar u ocultar el
+        // panel no reconstruye su subarbol ni pierde su estado.
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: widget.body),
+            if (showInlinePanel) ...[
+              const VerticalDivider(width: 1),
+              SizedBox(
+                width: WorkspaceMembersPanel.width,
+                child: WorkspaceMembersPanel(onClose: _hideInlinePanel),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
