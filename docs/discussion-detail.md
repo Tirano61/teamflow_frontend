@@ -128,4 +128,4 @@ Tambien siguen abiertos otros hallazgos de la auditoria del Prompt 58, fuera del
 
 - Todo 403 se informa como falta de rol developer y no actualiza el acceso a la organizacion.
 - Hay mensajes tecnicos o en ingles en pantalla (conexion, timeout, 5xx, 429, respuestas que no son JSON).
-- El tablero puede recargarse en bucle al hacer scroll si el backend rechaza con 400 todos los cursores.
+- (Corregido) El tablero podia recargarse en bucle al hacer scroll si el backend rechazaba con 400 todos los cursores. Ahora se recarga una sola vez y despues muestra el error con `Reintentar`.

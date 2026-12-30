@@ -22,6 +22,7 @@ class DiscussionMobileList extends StatelessWidget {
     required this.onAssignToMe,
     required this.onChangeStatus,
     required this.onLoadMore,
+    required this.onAutoLoadMore,
     super.key,
   });
 
@@ -35,6 +36,9 @@ class DiscussionMobileList extends StatelessWidget {
   final void Function(Discussion discussion, DiscussionRecordStatus nextStatus)
   onChangeStatus;
   final VoidCallback onLoadMore;
+
+  /// Pedido del scroll, sin intervencion del usuario.
+  final VoidCallback onAutoLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,7 @@ class DiscussionMobileList extends StatelessWidget {
     return DiscussionInfiniteScroll(
       enabled: state.canLoadNextPage,
       loadedCount: state.discussions.length,
-      onLoadMore: onLoadMore,
+      onLoadMore: onAutoLoadMore,
       child: ListView.builder(
         padding: const EdgeInsets.all(AppSpacing.lg),
         itemCount: items.length + (showFooter ? 1 : 0),
