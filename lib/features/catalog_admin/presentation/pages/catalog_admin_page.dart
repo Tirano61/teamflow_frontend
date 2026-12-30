@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_breakpoints.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/load_error_state.dart';
 import '../../../work_modules/domain/entities/work_module.dart';
 import '../../../work_modules/presentation/bloc/work_module_bloc.dart';
 import '../../../work_modules/presentation/bloc/work_module_event.dart';
@@ -52,6 +53,12 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
   String? _selectedWorkModuleId;
   String? _selectedComponentId;
   String? _selectedTagId;
+
+  /// Catalogos cuyo listado se llego a cargar y catalogos cuya carga fallo. El
+  /// `status` de los blocs no alcanza: tambien lo cambian las altas y las
+  /// ediciones.
+  final Set<CatalogAdminTab> _loadedCatalogs = {};
+  final Set<CatalogAdminTab> _failedCatalogs = {};
 
   @override
   void initState() {
@@ -123,17 +130,53 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
   }
 
   void _refreshCatalogs() {
+    CatalogAdminTab.values.forEach(_loadCatalog);
+  }
+
+  void _loadCatalog(CatalogAdminTab tab) {
     // Los inactivos solo le sirven a quien puede reactivarlos.
     final includeInactive = _canManageCatalogs;
-    context.read<WorkModuleBloc>().add(
-      LoadWorkModulesEvent(includeInactive: includeInactive),
-    );
-    context.read<ComponentBloc>().add(
-      LoadComponentsEvent(includeInactive: includeInactive),
-    );
-    context.read<TagBloc>().add(
-      LoadTagsEvent(includeInactive: includeInactive),
-    );
+    switch (tab) {
+      case CatalogAdminTab.workModules:
+        context.read<WorkModuleBloc>().add(
+          LoadWorkModulesEvent(includeInactive: includeInactive),
+        );
+        break;
+      case CatalogAdminTab.components:
+        context.read<ComponentBloc>().add(
+          LoadComponentsEvent(includeInactive: includeInactive),
+        );
+        break;
+      case CatalogAdminTab.tags:
+        context.read<TagBloc>().add(
+          LoadTagsEvent(includeInactive: includeInactive),
+        );
+        break;
+    }
+  }
+
+  void _retryCatalog(CatalogAdminTab tab) {
+    setState(() => _failedCatalogs.remove(tab));
+    _loadCatalog(tab);
+  }
+
+  void _onCatalogSucceeded(CatalogAdminTab tab) {
+    if (_failedCatalogs.contains(tab)) {
+      // La carga habia fallado y lo que salio bien es otra operacion, como un
+      // alta: el listado sigue incompleto, asi que se vuelve a pedir.
+      _retryCatalog(tab);
+      return;
+    }
+    _loadedCatalogs.add(tab);
+  }
+
+  void _onCatalogFailed(CatalogAdminTab tab, String errorMessage) {
+    if (!_loadedCatalogs.contains(tab) && !_failedCatalogs.contains(tab)) {
+      setState(() => _failedCatalogs.add(tab));
+    }
+    if (errorMessage.trim().isNotEmpty) {
+      _showMessage(errorMessage);
+    }
   }
 
   @override
@@ -184,25 +227,37 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
           ),
           BlocListener<WorkModuleBloc, WorkModuleState>(
             listener: (context, state) {
-              if (state.status == WorkModuleStatus.error &&
-                  state.errorMessage.trim().isNotEmpty) {
-                _showMessage(state.errorMessage);
+              if (state.status == WorkModuleStatus.success) {
+                _onCatalogSucceeded(CatalogAdminTab.workModules);
+              } else if (state.status == WorkModuleStatus.error) {
+                _onCatalogFailed(
+                  CatalogAdminTab.workModules,
+                  state.errorMessage,
+                );
               }
             },
           ),
           BlocListener<ComponentBloc, ComponentState>(
             listener: (context, state) {
-              if (state.status == ComponentStatus.error &&
-                  state.errorMessage.trim().isNotEmpty) {
-                _showMessage(state.errorMessage);
+              if (state.status == ComponentStatus.success) {
+                _onCatalogSucceeded(CatalogAdminTab.components);
+              } else if (state.status == ComponentStatus.error) {
+                _onCatalogFailed(
+                  CatalogAdminTab.components,
+                  state.errorMessage,
+                );
               }
             },
           ),
           BlocListener<TagBloc, TagState>(
             listener: (context, state) {
-              if (state.status == TagStatus.error &&
-                  state.errorMessage.trim().isNotEmpty) {
-                _showMessage(state.errorMessage);
+              if (state.status == TagStatus.success) {
+                _onCatalogSucceeded(CatalogAdminTab.tags);
+              } else if (state.status == TagStatus.error) {
+                _onCatalogFailed(
+                  CatalogAdminTab.tags,
+                  state.errorMessage,
+                );
               }
             },
           ),
@@ -322,6 +377,13 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
 
         if (appState.status == WorkModuleStatus.loading && items.isEmpty) {
           return const Center(child: CircularProgressIndicator());
+        }
+
+        if (_failedCatalogs.contains(CatalogAdminTab.workModules)) {
+          return LoadErrorState(
+            message: 'No se pudieron cargar los módulos.',
+            onRetry: () => _retryCatalog(CatalogAdminTab.workModules),
+          );
         }
 
         if (items.isEmpty) {
@@ -497,6 +559,13 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
           return const Center(child: CircularProgressIndicator());
         }
 
+        if (_failedCatalogs.contains(CatalogAdminTab.components)) {
+          return LoadErrorState(
+            message: 'No se pudieron cargar los componentes.',
+            onRetry: () => _retryCatalog(CatalogAdminTab.components),
+          );
+        }
+
         if (items.isEmpty) {
           return _EmptyState(
             message: 'Todavía no hay componentes.',
@@ -666,6 +735,13 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
 
         if (tagState.status == TagStatus.loading && items.isEmpty) {
           return const Center(child: CircularProgressIndicator());
+        }
+
+        if (_failedCatalogs.contains(CatalogAdminTab.tags)) {
+          return LoadErrorState(
+            message: 'No se pudieron cargar los tags.',
+            onRetry: () => _retryCatalog(CatalogAdminTab.tags),
+          );
         }
 
         if (items.isEmpty) {
