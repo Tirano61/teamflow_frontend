@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../../core/theme/app_spacing.dart';
@@ -401,51 +400,6 @@ Future<bool?> showDeleteDiscussionMessageDialog({
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Eliminar'),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-/// Dialogo de error con texto seleccionable y accion de copiado, usado para
-/// los fallos de carga de adjuntos en web.
-Future<void> showCopyableErrorDialog({
-  required BuildContext context,
-  required String message,
-}) {
-  return showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return AlertDialog(
-        title: const Text('Error de carga de video'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: SingleChildScrollView(
-            child: SelectableText(message),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: message));
-              if (!context.mounted) {
-                return;
-              }
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  const SnackBar(
-                    content: Text('Error copiado al portapapeles.'),
-                  ),
-                );
-            },
-            icon: const Icon(Icons.copy_all_rounded),
-            label: const Text('Copiar error'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cerrar'),
           ),
         ],
       );
