@@ -22,6 +22,16 @@ Los handlers del bloc corren en paralelo, asi que el orden de llegada no dice na
 - Las lecturas en curso anotan las escrituras que el backend confirma mientras tanto (`DiscussionMessageListRequest`) y las vuelven a aplicar sobre su respuesta: un refresh que leyo la base antes no hace desaparecer el mensaje recien enviado, no revierte una edicion ni muestra otra vez un mensaje eliminado.
 - `DiscussionBloc` aplica solo el ultimo detalle pedido (`LoadDiscussionEvent`).
 
+## Paginas cargadas
+
+El backend pagina por posicion desde el mensaje mas antiguo: la pagina 1 trae los 50 primeros y los mensajes nuevos quedan en la ultima.
+
+- El **refresh** relee todas las paginas cargadas y las reemplaza juntas, asi refleja ediciones y eliminaciones ajenas sin achicar la lista. Si ya se veia la conversacion completa, sigue hasta la ultima pagina. Si falla una pagina, no cambia nada.
+- Un mensaje posterior a lo releido (uno recien enviado, con paginas intermedias sin cargar) se conserva: la relectura no dice nada de el.
+- Un refresh pedido durante otro se hace al terminar el primero.
+- **Enviar** no cambia la pagina alcanzada.
+- **Eliminar** corre un lugar a los mensajes siguientes: el proximo `Cargar mas` relee tambien las paginas anteriores para no saltearse ninguno.
+
 ## Un resultado por operacion
 
 `status` y `errorMessage` describen unicamente la **carga inicial**. Cada operacion publica su propio `DiscussionMessageOperationResult`, con el evento que la inicio y uno de estos resultados:
@@ -109,7 +119,7 @@ El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La a
 - Los archivos pendientes ocupan memoria hasta que se confirman o se descartan.
 - Escribir de nuevo a mano un mensaje pendiente crea otro mensaje: es otra operacion.
 - Sin conexion tambien se informa como incierto: el cliente HTTP no distingue si la request llego a salir.
-- El refresh lee la primera pagina (los 50 mensajes mas antiguos). En conversaciones mas largas descarta las paginas ya cargadas, y para comprobar un envio incierto puede hacer falta `Cargar mas`.
+- El refresh hace un request por pagina cargada, y solo sigue hasta el final si ya se veia la conversacion completa. Si quedaban paginas sin cargar, para comprobar un envio incierto puede hacer falta `Cargar mas`.
 - Si se abandona la discussion con un envio en curso que falla, el fallo no se avisa en ese momento: queda en la franja de pendientes al volver a abrirla.
 - Si se sale del editor con adjuntos rechazados o todavia no enviados, esos archivos se pierden y hay que elegirlos de nuevo desde el detalle.
 - Los textos de error que no son de envios inciertos siguen siendo los del cliente HTTP o del backend.
