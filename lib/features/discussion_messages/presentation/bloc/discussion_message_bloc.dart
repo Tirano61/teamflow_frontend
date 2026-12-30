@@ -80,6 +80,10 @@ class DiscussionMessageBloc
   /// antes del cambio que lo motivo.
   bool _refreshAgain = false;
 
+  /// Se elimino un mensaje cargado y todavia no se releyeron las paginas: los
+  /// siguientes se corrieron un lugar y la proxima pagina se saltearia uno.
+  bool _loadedPagesShifted = false;
+
   /// Envio en curso de la discussion activa. Un envio que quedo atras al
   /// cambiar de discussion no puede liberar ni bloquear el composer actual.
   DiscussionMessageEvent? _activeSend;
@@ -107,6 +111,7 @@ class DiscussionMessageBloc
 
     _loadGeneration += 1;
     _refreshAgain = false;
+    _loadedPagesShifted = false;
     if (changesDiscussion) {
       _activeSend = null;
       _activeSendKey = null;
@@ -212,6 +217,8 @@ class DiscussionMessageBloc
 
     emit(state.copyWith(isRefreshing: true));
 
+    final wasShifted = _loadedPagesShifted;
+    _loadedPagesShifted = false;
     final read = _startRead(event.discussionId);
     final (result, removedWhileReading) = await _fetchLoadedPages(
       read,
@@ -244,6 +251,7 @@ class DiscussionMessageBloc
       );
     } else {
       // El refresh es silencioso: si falla se conserva lo que ya se mostraba.
+      _loadedPagesShifted = _loadedPagesShifted || wasShifted;
       emit(state.copyWith(isRefreshing: false));
     }
 
@@ -268,32 +276,51 @@ class DiscussionMessageBloc
 
     emit(state.copyWith(isLoadingMore: true));
 
+    final wasShifted = _loadedPagesShifted;
+    _loadedPagesShifted = false;
     final read = _startRead(event.discussionId);
-    final result = await _fetchPage(
-      read,
-      page: nextPage,
-      limit: event.limit,
-      type: event.type,
-    );
+    final (result, removedWhileReading) = wasShifted
+        ? await _fetchLoadedPages(
+            read,
+            lastPage: nextPage,
+            untilEnd: false,
+            limit: event.limit,
+            type: event.type,
+          )
+        : (
+            await _fetchPage(
+              read,
+              page: nextPage,
+              limit: event.limit,
+              type: event.type,
+            ),
+            false,
+          );
     if (!_completeRead(read)) {
       return;
     }
 
     if (result is Success<DiscussionMessagePage>) {
-      final page = read.applyConfirmedChanges(result.data);
+      final DiscussionMessagePage page;
+      if (wasShifted) {
+        page = _reconcileLoadedPages(
+          read,
+          result.data,
+          removedWhileReading: removedWhileReading,
+        );
+      } else {
+        final next = read.applyConfirmedChanges(result.data);
+        page = next.copyWith(
+          data: _mergeByIdAndSort(state.page.data, next.data),
+        );
+      }
 
-      emit(
-        state.copyWith(
-          page: page.copyWith(
-            data: _mergeByIdAndSort(state.page.data, page.data),
-          ),
-          isLoadingMore: false,
-        ),
-      );
+      emit(state.copyWith(page: page, isLoadingMore: false));
       return;
     }
 
     if (result is FailureResult<DiscussionMessagePage>) {
+      _loadedPagesShifted = _loadedPagesShifted || wasShifted;
       emit(
         state.copyWith(
           isLoadingMore: false,
@@ -713,6 +740,7 @@ class DiscussionMessageBloc
           .where((message) => message.id != event.messageId)
           .toList(growable: false);
       final wasListed = remaining.length < state.page.data.length;
+      _loadedPagesShifted = _loadedPagesShifted || wasListed;
 
       emit(
         state.copyWith(
