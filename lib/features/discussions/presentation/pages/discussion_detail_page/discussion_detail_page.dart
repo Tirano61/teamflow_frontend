@@ -327,6 +327,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
                 editingFocusNode: _editingFocusNode,
                 isSubmittingEdit: _submittingEdit,
                 onMessageHoverChanged: _setMessageHover,
+                onRetryLoad: _loadMessages,
                 onLoadMore: _loadMoreMessages,
                 onEditMessage: _startInlineEdit,
                 onDeleteMessage: _confirmDeleteMessage,
@@ -824,6 +825,11 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     if (result.isConfirmed) {
       _removeSentTextFromComposer();
       _scheduleScrollToBottom();
+      if (_messageBloc.state.status == DiscussionMessageStatus.error) {
+        // La carga inicial habia fallado: sin esto quedaria a la vista solo el
+        // mensaje recien enviado, como si fuera toda la conversacion.
+        _refreshMessagesOnly();
+      }
       return;
     }
 

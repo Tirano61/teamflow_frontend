@@ -35,6 +35,8 @@ Los handlers del bloc corren en paralelo, asi que el orden de llegada no dice na
 
 La pagina reconoce el resultado de su envio comparando el evento, de modo que el error de otra operacion no lo cancela. El refresh es silencioso: si falla, se conserva lo que ya se mostraba.
 
+Si falla la carga inicial, la conversacion muestra el error con `Reintentar`, no el texto de lista vacia. Un envio confirmado en ese estado vuelve a leer la conversacion, para no dejar a la vista solo el mensaje nuevo.
+
 ## Envios pendientes e idempotencia
 
 ### Identidad de un envio
@@ -116,5 +118,4 @@ Tambien siguen abiertos otros hallazgos de la auditoria del Prompt 58, fuera del
 
 - Todo 403 se informa como falta de rol developer y no actualiza el acceso a la organizacion.
 - Hay mensajes tecnicos o en ingles en pantalla (conexion, timeout, 5xx, 429, respuestas que no son JSON).
-- Si falla la carga de mensajes o de catalogos queda el texto de lista vacia, sin reintento.
 - El tablero puede recargarse en bucle al hacer scroll si el backend rechaza con 400 todos los cursores.
