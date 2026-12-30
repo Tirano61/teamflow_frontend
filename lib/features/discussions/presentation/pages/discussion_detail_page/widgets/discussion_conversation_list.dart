@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../../core/theme/app_spacing.dart';
+import '../../../../../../core/widgets/load_error_state.dart';
 import '../../../../../discussion_messages/domain/entities/discussion_message.dart';
 import '../../../../../discussion_messages/presentation/bloc/discussion_message_state.dart';
 import '../discussion_detail_helpers.dart';
@@ -24,6 +25,7 @@ class DiscussionConversationList extends StatelessWidget {
     required this.editingFocusNode,
     required this.isSubmittingEdit,
     required this.onMessageHoverChanged,
+    required this.onRetryLoad,
     required this.onLoadMore,
     required this.onEditMessage,
     required this.onDeleteMessage,
@@ -42,6 +44,7 @@ class DiscussionConversationList extends StatelessWidget {
   final FocusNode? editingFocusNode;
   final bool isSubmittingEdit;
   final DiscussionMessageHoverChanged onMessageHoverChanged;
+  final VoidCallback onRetryLoad;
   final VoidCallback onLoadMore;
   final ValueChanged<DiscussionMessage> onEditMessage;
   final ValueChanged<DiscussionMessage> onDeleteMessage;
@@ -57,6 +60,14 @@ class DiscussionConversationList extends StatelessWidget {
     }
 
     final messages = messageState.messages;
+    if (messages.isEmpty &&
+        messageState.status == DiscussionMessageStatus.error) {
+      return LoadErrorState(
+        message: 'No se pudieron cargar los mensajes.',
+        onRetry: onRetryLoad,
+      );
+    }
+
     if (messages.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
