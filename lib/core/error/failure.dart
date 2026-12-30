@@ -106,7 +106,7 @@ class SessionUpgradeRequiredFailure extends Failure {
 class PermissionDeniedFailure extends Failure {
   const PermissionDeniedFailure([
     super.message =
-        'Permisos insuficientes para esta accion. Se requiere rol developer.',
+        'No tienes permiso para realizar esta acción o tu acceso cambió.',
   ]);
 }
 

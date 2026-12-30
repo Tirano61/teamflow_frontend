@@ -135,7 +135,7 @@ UI:
 
 - Sin busqueda global: el filtro solo cubre lo cargado (ver "Busqueda").
 - Con muchas discussions, llegar a una muy antigua requiere desplazarse y cargar varias paginas (1000 discussions: 20 pedidos de 50).
-- Un 403 se muestra con el texto generico de `HttpRestClient` ("Permisos insuficientes para esta accion. Se requiere rol developer."), tambien cuando la causa es una Membership suspendida. Es el manejo de 403 existente y no se cambio. Igual con el texto tecnico de los errores de red.
+- Un 403 se muestra con el texto neutral de `HttpRestClient` ("No tienes permiso para realizar esta acción o tu acceso cambió..."), sin distinguir la causa: el backend no envia un codigo que la identifique. Los errores de red se muestran sin detalle tecnico.
 - Despues de "atras", un contenido compartido nuevo reabre el composer con la seleccion y el filtro anteriores (comportamiento existente; `Cancelar` los limpia).
 - iOS no recibe contenido compartido (falta la Share Extension). El selector no usa codigo de plataforma.
 - No se probo en dispositivos Android ni iOS reales; Android se probo en emulador y se compilo, Web se compilo, iOS se reviso estaticamente.

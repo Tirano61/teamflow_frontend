@@ -6,10 +6,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../../core/router/app_router.dart';
-import '../../../../../core/constants/api_endpoints.dart';
-import '../../../../../core/di/service_locator.dart';
-import '../../../../../core/network/network_config.dart';
-import '../../../../../core/organization/organization_context.dart';
 import '../../../../work_modules/domain/entities/work_module.dart';
 import '../../../../work_modules/presentation/bloc/work_module_bloc.dart';
 import '../../../../work_modules/presentation/bloc/work_module_event.dart';
@@ -83,8 +79,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   int _lastKnownMessageCount = 0;
   NotificationBloc? _notificationBloc;
   String? _hoveredMessageId;
-  AttachmentOption? _lastAttachmentOption;
-  bool _isCopyableErrorDialogOpen = false;
 
   // Inline editing state
   String? _editingMessageId;
@@ -93,10 +87,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   UpdateDiscussionMessageEvent? _pendingEdit;
 
   bool get _submittingEdit => _pendingEdit != null;
-
-  static const String _uncertainSendMessage =
-      'No pudimos confirmar si el mensaje se envió. Quedó pendiente sobre el '
-      'compositor: puedes reintentarlo sin duplicarlo.';
 
   static const int _maxWebVideoUploadBytes =
       120 * 1024 * 1024; // 120 MB para video en web.
@@ -661,7 +651,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         return;
       }
 
-      _lastAttachmentOption = option;
       _dispatchSend(
         CreateDiscussionAttachmentMessageEvent(
           discussionId: widget.discussionId,
@@ -818,9 +807,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   }
 
   void _onSendFinished(DiscussionMessageOperationResult result) {
-    final attachmentOption = _lastAttachmentOption;
     setState(() => _pendingSend = null);
-    _lastAttachmentOption = null;
 
     if (result.isConfirmed) {
       _removeSentTextFromComposer();
@@ -843,13 +830,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       // Solo lectura: muestra el mensaje si el backend llego a guardarlo. El
       // envio nunca se repite por su cuenta.
       _refreshMessagesOnly();
-    }
-
-    if (kIsWeb &&
-        attachmentOption == AttachmentOption.video &&
-        result.message.toLowerCase().contains('failed to fetch')) {
-      _showWebVideoUploadError(result);
-      return;
     }
 
     // La franja de pendientes ya lo informa; un SnackBar taparia el composer.
@@ -880,17 +860,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         ),
       );
     });
-  }
-
-  void _showWebVideoUploadError(DiscussionMessageOperationResult result) {
-    _showCopyableErrorDialog(
-      '$_uncertainSendMessage\n\n'
-      '${result.message}\n\n'
-      'Tip tecnico: este error suele aparecer cuando el backend bloquea '
-      'CORS en POST/OPTIONS de /messages/files o cuando el gateway rechaza '
-      'el tamaño del video sin devolver cabeceras CORS.\n\n'
-      '${_buildWebUploadDiagnosticBlock()}',
-    );
   }
 
   bool _isNearBottomBeforeUpdate() {
@@ -1316,18 +1285,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _showCopyableErrorDialog(String message) async {
-    if (!mounted || _isCopyableErrorDialogOpen) {
-      return;
-    }
-
-    _isCopyableErrorDialogOpen = true;
-
-    await showCopyableErrorDialog(context: context, message: message);
-
-    _isCopyableErrorDialogOpen = false;
-  }
-
   String _timestampNow() {
     final now = DateTime.now();
     final hh = now.hour.toString().padLeft(2, '0');
@@ -1335,39 +1292,5 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     final ss = now.second.toString().padLeft(2, '0');
     final ms = now.millisecond.toString().padLeft(3, '0');
     return '$hh:$mm:$ss.$ms';
-  }
-
-  String _buildWebUploadDiagnosticBlock() {
-    final baseUrl = NetworkConfig.fromEnvironment().baseUrl;
-    final origin = Uri.base.origin;
-
-    // Solo diagnostico: se usa `organizationIdOrNull` para no lanzar
-    // OrganizationNotSelectedException mientras se construye un mensaje de error.
-    final organizationId = sl<OrganizationContext>().organizationIdOrNull;
-    final endpointUrl = organizationId == null
-        ? '(sin organizacion activa)'
-        : _joinUrl(
-            baseUrl,
-            ApiEndpoints.discussionMessageFilesByDiscussionId(
-              organizationId,
-              Uri.encodeComponent(widget.discussionId),
-            ),
-          );
-
-    return 'Diagnostico web\n'
-        '- Origen web: $origin\n'
-        '- API_BASE_URL: $baseUrl\n'
-        '- Endpoint upload: $endpointUrl\n'
-        '- Requiere CORS para OPTIONS y POST con Authorization + Content-Type + Accept\n'
-        '- Timestamp: ${DateTime.now().toIso8601String()}';
-  }
-
-  String _joinUrl(String baseUrl, String path) {
-    final base = baseUrl.trim();
-    final tail = path.startsWith('/') ? path.substring(1) : path;
-    if (base.endsWith('/')) {
-      return '$base$tail';
-    }
-    return '$base/$tail';
   }
 }

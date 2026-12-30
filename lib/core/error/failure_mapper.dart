@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../organization/organization_context.dart';
 import 'exceptions.dart';
 import 'failure.dart';
@@ -75,8 +77,17 @@ Failure mapExceptionToFailure(Object error) {
   }
 
   if (error is DataParsingException) {
-    return ParsingFailure(error.message);
+    // El detalle (campo faltante, tipo inesperado) es para quien desarrolla.
+    _debugLog(error);
+    return const ParsingFailure();
   }
 
-  return UnknownFailure(error.toString());
+  _debugLog(error);
+  return const UnknownFailure();
+}
+
+void _debugLog(Object error) {
+  if (kDebugMode) {
+    debugPrint('[ERROR] ${error.runtimeType}: $error');
+  }
 }

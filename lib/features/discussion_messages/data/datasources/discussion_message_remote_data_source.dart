@@ -169,13 +169,6 @@ class DiscussionMessageRemoteDataSourceImpl
       );
     } on HttpStatusException catch (error) {
       throw _idempotencyExceptionFrom(error) ?? error;
-    } on NetworkException catch (error) {
-      throw NetworkException(
-        '${error.message}\n\n'
-        'Diagnostico web: si este mismo archivo funciona en tablet, '
-        'el problema suele ser CORS/preflight del endpoint de archivos '
-        '(OPTIONS/POST). Endpoint: $endpoint',
-      );
     }
 
     return DiscussionMessageModel.fromPayload(

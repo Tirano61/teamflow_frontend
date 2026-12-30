@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../error/exceptions.dart';
@@ -40,11 +41,28 @@ class HttpRestClient implements RestClient {
   static const String _sessionExpiredMessage =
       'Tu sesion expiro o no es valida. Inicia sesion nuevamente.';
 
+  // Textos para el usuario. El detalle tecnico (URL, CORS, error del sistema)
+  // queda solo en el log de depuracion.
+  static const String _noConnectionMessage =
+      'No hay conexión con el servidor. Revisa tu conexión';
+  static const String _timeoutMessage =
+      'El servidor tardó demasiado en responder. Revisa tu conexión';
+  static const String _permissionDeniedMessage =
+      'No tienes permiso para realizar esta acción o tu acceso cambió. '
+      'Si crees que es un error, consulta con un administrador de la '
+      'organización.';
+  static const String _tooManyRequestsMessage =
+      'Demasiados intentos. Espera unos minutos antes de volver a '
+      'intentarlo.';
+  static const String _unreadableResponseMessage =
+      'Recibimos una respuesta inesperada del servidor.';
+
   @override
   Future<RestResponse<T>> get<T>(String path, {QueryParams? queryParameters}) {
     return _execute<T>(
       path: path,
       queryParameters: queryParameters,
+      isWrite: false,
       send: (uri, headers) => _client.get(uri, headers: headers),
     );
   }
@@ -156,36 +174,48 @@ class HttpRestClient implements RestClient {
       Map<String, String> headers,
     )
     send,
+    bool isWrite = true,
   }) async {
     final uri = _buildUri(path, queryParameters);
 
     if (!_requiresAuthentication(path)) {
       return _handleResponse<T>(
-        await _transport(() => send(uri, _baseHeaders())),
+        await _transport(
+          () => send(uri, _baseHeaders()),
+          mayHaveBeenApplied: false,
+        ),
         requiresAuth: false,
+        mayHaveBeenApplied: false,
       );
     }
 
     final accessToken = await _resolveAccessToken();
     var response = await _transport(
       () => send(uri, _authenticatedHeaders(accessToken)),
+      mayHaveBeenApplied: isWrite,
     );
 
     if (response.statusCode == 401) {
       response = await _retryAfterUnauthorized(
         rejectedAccessToken: accessToken,
+        isWrite: isWrite,
         resend: (renewedAccessToken) =>
             send(uri, _authenticatedHeaders(renewedAccessToken)),
       );
     }
 
-    return _handleResponse<T>(response, requiresAuth: true);
+    return _handleResponse<T>(
+      response,
+      requiresAuth: true,
+      mayHaveBeenApplied: isWrite,
+    );
   }
 
   /// 401 de una ruta protegida: renueva (o reutiliza una renovacion ya hecha
   /// por otra request) y reintenta una sola vez.
   Future<http.Response> _retryAfterUnauthorized({
     required String rejectedAccessToken,
+    required bool isWrite,
     required Future<http.Response> Function(String accessToken) resend,
   }) async {
     final renewal = await _authTokenProvider.renewRejectedAccessToken(
@@ -194,7 +224,10 @@ class HttpRestClient implements RestClient {
 
     switch (renewal) {
       case AccessTokenRenewed(:final accessToken):
-        final retried = await _transport(() => resend(accessToken));
+        final retried = await _transport(
+          () => resend(accessToken),
+          mayHaveBeenApplied: isWrite,
+        );
         if (retried.statusCode == 401) {
           await _authTokenProvider.expireSession(accessToken);
           throw const UnauthorizedSessionException(_sessionExpiredMessage);
@@ -221,60 +254,107 @@ class HttpRestClient implements RestClient {
   }
 
   /// Envia la request y traduce los errores de transporte.
+  ///
+  /// [mayHaveBeenApplied]: la request es una escritura que el backend pudo
+  /// haber procesado aunque no llegara la respuesta. Solo cambia el texto.
   Future<http.Response> _transport(
-    Future<http.Response> Function() request,
-  ) async {
+    Future<http.Response> Function() request, {
+    required bool mayHaveBeenApplied,
+  }) async {
     try {
       return await request().timeout(_requestTimeout);
     } on SocketException catch (error) {
+      _debugLog('socket error: ${error.message}');
       throw NetworkException(
-        'No se pudo conectar con el servidor: ${error.message}',
+        _withNextStep(_noConnectionMessage, mayHaveBeenApplied),
       );
     } on http.ClientException catch (error) {
+      _debugLog(
+        'client error: ${error.message} (API_BASE_URL accesible y CORS?)',
+      );
       throw NetworkException(
-        'Error de cliente HTTP: ${error.message}. '
-        'Verifica que API_BASE_URL sea accesible por HTTPS y que CORS permita este origen.',
+        _withNextStep(_noConnectionMessage, mayHaveBeenApplied),
       );
     } on TimeoutException {
+      _debugLog('timeout: ${_baseUri.origin}');
       throw NetworkException(
-        'Timeout al conectar con ${_baseUri.toString()}. '
-        'Revisa disponibilidad del backend y CORS.',
+        _withNextStep(_timeoutMessage, mayHaveBeenApplied),
       );
     }
+  }
+
+  /// Completa [problem] (sin punto final) con lo que conviene hacer. Ante una
+  /// escritura de resultado incierto no se invita a repetirla sin revisar.
+  static String _withNextStep(String problem, bool mayHaveBeenApplied) {
+    return mayHaveBeenApplied
+        ? '$problem. No pudimos confirmar si la operación se completó: '
+              'compruébalo antes de volver a intentarlo.'
+        : '$problem e inténtalo de nuevo.';
+  }
+
+  static String _serverErrorMessage(bool mayHaveBeenApplied) {
+    return mayHaveBeenApplied
+        ? 'El servidor tuvo un problema. No pudimos confirmar si la operación '
+              'se completó: compruébalo antes de volver a intentarlo.'
+        : 'El servidor no está disponible en este momento. Inténtalo de nuevo '
+              'en unos instantes.';
   }
 
   RestResponse<T> _handleResponse<T>(
     http.Response response, {
     required bool requiresAuth,
+    required bool mayHaveBeenApplied,
   }) {
+    final statusCode = response.statusCode;
+
+    // Un 5xx puede venir de un proxy con HTML en el body: se resuelve por el
+    // estado, sin leerlo. Sigue siendo un resultado incierto, igual que antes.
+    if (statusCode >= 500) {
+      _debugLog('HTTP $statusCode');
+      throw HttpStatusException(
+        statusCode: statusCode,
+        message: _serverErrorMessage(mayHaveBeenApplied),
+        body: response.body,
+      );
+    }
+
     final Object? decoded;
     try {
       decoded = _decodeBody(response.body);
     } on FormatException catch (error) {
-      throw DataParsingException(
-        'Respuesta con formato invalido: ${error.message}',
-      );
+      // Un 4xx ilegible no se da por rechazo del backend: pudo responderlo un
+      // intermediario. Se conserva como respuesta ilegible (incierta).
+      _debugLog('unreadable response: HTTP $statusCode: ${error.message}');
+      throw const DataParsingException(_unreadableResponseMessage);
     }
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
+    if (statusCode < 200 || statusCode >= 300) {
       // El 401 de una ruta protegida ya se resolvio en `_execute`.
-      if (requiresAuth && response.statusCode == 403) {
-        throw const PermissionDeniedException(
-          'Permisos insuficientes para esta accion. Se requiere rol developer.',
-        );
+      if (requiresAuth && statusCode == 403) {
+        // El 403 cubre rol insuficiente, membresia no activa y organizacion
+        // sin acceso, sin un codigo que los distinga: no se adivina la causa.
+        throw const PermissionDeniedException(_permissionDeniedMessage);
       }
 
       throw HttpStatusException(
-        statusCode: response.statusCode,
-        message: _resolveErrorMessage(decoded, response.statusCode),
+        statusCode: statusCode,
+        message: statusCode == 429
+            ? _tooManyRequestsMessage
+            : _resolveErrorMessage(decoded, statusCode),
         body: response.body,
-        retryAfter: response.statusCode == 429
+        retryAfter: statusCode == 429
             ? _parseRetryAfter(response.headers['retry-after'])
             : null,
       );
     }
 
-    return RestResponse<T>(data: decoded as T, statusCode: response.statusCode);
+    return RestResponse<T>(data: decoded as T, statusCode: statusCode);
+  }
+
+  void _debugLog(String message) {
+    if (kDebugMode) {
+      debugPrint('[HTTP] $message');
+    }
   }
 
   /// `Retry-After` en segundos, el formato que usa el backend. Una fecha HTTP
@@ -400,7 +480,7 @@ class HttpRestClient implements RestClient {
       return decoded;
     }
 
-    return 'La solicitud HTTP fallo con estado $statusCode.';
+    return 'No se pudo completar la solicitud (error $statusCode).';
   }
 
   String? _resolveErrorValue(Object? value) {
@@ -434,8 +514,8 @@ class HttpRestClient implements RestClient {
         return resolvedNested;
       }
 
-      final asString = value.toString().trim();
-      return asString.isEmpty ? null : asString;
+      // Un objeto sin mensaje no se muestra crudo.
+      return null;
     }
 
     final asString = value.toString().trim();
