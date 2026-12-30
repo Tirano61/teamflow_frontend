@@ -44,7 +44,7 @@ Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscu
 - La carga termina cuando `hasNextPage` es `false`. El resumen indica `N de TOTAL discusiones cargadas` mientras haya paginas y `N discusiones` al final.
 - No hay paginacion por numero de pagina.
 - El cursor es opaco y pertenece al **recorrido vigente**: cada recorrido nuevo (apertura del composer, reintento de la primera pagina, cursor rechazado, cambio de contexto, cancelacion o envio exitoso) invalida el anterior, y una pagina pedida para un recorrido anterior se descarta al llegar.
-- **Cursor rechazado** (400 `Invalid cursor` / `Cursor does not match the current filters` en una pagina siguiente): igual que el tablero, se descarta el recorrido y se vuelve a pedir la primera pagina, con el aviso "La lista de discusiones se actualizo desde el inicio." (SnackBar y, si el selector esta abierto, tambien dentro del selector, porque el SnackBar queda debajo de la hoja). La seleccion se conserva.
+- **Cursor rechazado** (400 `Invalid cursor` / `Cursor does not match the current filters` en una pagina siguiente): igual que el tablero, se descarta el recorrido y se vuelve a pedir la primera pagina, con el aviso "La lista de discusiones se actualizo desde el inicio." (SnackBar y, si el selector esta abierto, tambien dentro del selector, porque el SnackBar queda debajo de la hoja). La seleccion se conserva. Esa recarga automatica se hace **una sola vez**: si el cursor nuevo tambien se rechaza, queda "No se pudieron cargar más discusiones." en el pie, y `Reintentar` vuelve a pedir desde la primera pagina. Se habilita otra cuando el recorrido supera la cantidad de discussions que tenia al rechazarse el cursor, o al empezar un recorrido por otro motivo (abrir el composer, reintentar la primera pagina).
 - Consistencia (garantias del backend): una discussion creada durante el recorrido no aparece hasta el proximo recorrido; una eliminada entre paginas no aparece en las siguientes, pero sigue en las ya cargadas hasta recargar; un cambio de status no la mueve.
 
 ## Busqueda
@@ -72,7 +72,7 @@ Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscu
 | --- | --- |
 | Falla la primera pagina | Mensaje con `Reintentar` en el composer y en el selector. Reintentar empieza un recorrido nuevo. |
 | Falla una pagina siguiente (500, sin conexion, timeout, 403) | Se conservan las paginas cargadas; el pie muestra el error y `Reintentar` repite la misma pagina con el mismo cursor. No se reintenta sola, tampoco si la lista seguia desplazandose cuando llego el error. |
-| 400 por cursor en una pagina siguiente | Recorrido nuevo desde la primera pagina, con aviso (ver "Paginacion y cursor"). |
+| 400 por cursor en una pagina siguiente | Recorrido nuevo desde la primera pagina, con aviso, una sola vez. Si vuelve a fallar, error en el pie con `Reintentar` (ver "Paginacion y cursor"). |
 | 403 `Membership is not active` (Membership suspendida a mitad del recorrido) | Error en el pie con `Reintentar`. Si la Membership vuelve a `ACTIVE`, el mismo cursor sigue sirviendo. El texto es el generico de `HttpRestClient` para 403 (ver "Limitaciones"). |
 | 401 | Flujo de sesion existente (refresh o vuelta al login). |
 | Organizacion sin discussions | "Esta organizacion todavia no tiene discusiones." |

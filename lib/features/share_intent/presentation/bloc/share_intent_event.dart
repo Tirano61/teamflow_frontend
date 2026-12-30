@@ -41,11 +41,18 @@ class ShareIntentMediaReceivedEvent extends ShareIntentEvent {
 /// pide la primera (sin cursor). Tambien es el reintento de una primera pagina
 /// fallida.
 class ShareIntentLoadDiscussionsEvent extends ShareIntentEvent {
-  const ShareIntentLoadDiscussionsEvent({this.preferredDiscussionId});
+  const ShareIntentLoadDiscussionsEvent({
+    this.preferredDiscussionId,
+    this.isCursorRecovery = false,
+  });
 
   /// Discussion abierta al llegar el contenido: se preselecciona si sigue
   /// accesible en la organizacion activa y el usuario no eligio otra.
   final String? preferredDiscussionId;
+
+  /// La recarga la pide el bloc porque el backend rechazo el cursor. No
+  /// habilita otra recarga automatica.
+  final bool isCursorRecovery;
 }
 
 /// Pide la pagina siguiente del recorrido vigente con su `nextCursor`, o

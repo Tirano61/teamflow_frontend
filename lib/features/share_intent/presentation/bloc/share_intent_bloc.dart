@@ -76,6 +76,17 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
   /// se vuelve a usar.
   int _traversalId = 0;
 
+  /// Discussions cargadas cuando un cursor rechazado provoco la ultima recarga
+  /// automatica; `null` si todavia se puede hacer una. Se libera cuando el
+  /// recorrido pasa de esa cantidad (el cursor nuevo sirvio) o cuando empieza
+  /// un recorrido por otro motivo.
+  int? _cursorRecoveryLoadedCount;
+
+  /// El cursor vigente fue rechazado y ya no quedaba recarga automatica: el
+  /// error esta a la vista y `Reintentar` vuelve a empezar desde la primera
+  /// pagina, porque repetir el mismo pedido no sirve.
+  bool _nextCursorRejected = false;
+
   /// Cuenta las elecciones del usuario. La preseleccion que se resuelve
   /// despues de una eleccion no la pisa.
   int _selectionSequence = 0;
@@ -239,6 +250,10 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     // seleccion se conserva: es de esta misma organizacion.
     final generation = _contextGeneration;
     final traversal = ++_traversalId;
+    _nextCursorRejected = false;
+    if (!event.isCursorRecovery) {
+      _cursorRecoveryLoadedCount = null;
+    }
     final selectionSequence = _selectionSequence;
     emit(
       state.withoutDiscussionTraversal().copyWith(isLoadingDiscussions: true),
@@ -334,6 +349,11 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
       return;
     }
 
+    if (_nextCursorRejected) {
+      _restartAfterRejectedCursor(emit);
+      return;
+    }
+
     final generation = _contextGeneration;
     final traversal = _traversalId;
     final cursor = state.discussionsNextCursor!;
@@ -359,16 +379,23 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         // Los filtros son los de la primera pagina, que respondio 200: un
         // 400 aca es el cursor rechazado (`Invalid cursor` / `Cursor does not
         // match the current filters`). Igual que el tablero: se descarta el
-        // recorrido y se vuelve a pedir la primera pagina.
+        // recorrido y se vuelve a pedir la primera pagina, una sola vez. Si
+        // el cursor nuevo tambien se rechaza, queda el error con `Reintentar`
+        // (texto propio: el del backend es tecnico y en ingles).
+        if (_cursorRecoveryLoadedCount == null) {
+          _cursorRecoveryLoadedCount = state.discussions.length;
+          _restartAfterRejectedCursor(emit);
+          return;
+        }
+
+        _nextCursorRejected = true;
         emit(
           state.copyWith(
             isLoadingMoreDiscussions: false,
-            infoMessage:
-                'La lista de discusiones se actualizo desde el inicio.',
-            infoMessageVersion: state.infoMessageVersion + 1,
+            moreDiscussionsErrorMessage:
+                'No se pudieron cargar más discusiones.',
           ),
         );
-        add(const ShareIntentLoadDiscussionsEvent());
         return;
       }
 
@@ -401,6 +428,24 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         discussionsHasNextPage: page.hasNextPage,
       ),
     );
+
+    final recoveryLoadedCount = _cursorRecoveryLoadedCount;
+    if (recoveryLoadedCount != null &&
+        state.discussions.length > recoveryLoadedCount) {
+      _cursorRecoveryLoadedCount = null;
+    }
+  }
+
+  /// Descarta el recorrido del cursor rechazado y pide la primera pagina.
+  void _restartAfterRejectedCursor(Emitter<ShareIntentState> emit) {
+    emit(
+      state.copyWith(
+        isLoadingMoreDiscussions: false,
+        infoMessage: 'La lista de discusiones se actualizo desde el inicio.',
+        infoMessageVersion: state.infoMessageVersion + 1,
+      ),
+    );
+    add(const ShareIntentLoadDiscussionsEvent(isCursorRecovery: true));
   }
 
   bool _isCurrentTraversal(int generation, int traversal) {
