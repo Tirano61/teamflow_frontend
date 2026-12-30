@@ -20,6 +20,7 @@ class LoadDiscussionsEvent extends DiscussionEvent {
     this.filters = const DiscussionFilters(),
     this.silent = false,
     this.currentUserId,
+    this.isCursorRecovery = false,
   });
 
   final DiscussionFilters filters;
@@ -27,6 +28,11 @@ class LoadDiscussionsEvent extends DiscussionEvent {
 
   /// Usuario autenticado, para decidir localmente `mine`/`assignedToMe`.
   final String? currentUserId;
+
+  /// La recarga la pide el bloc porque el backend rechazo el cursor. No
+  /// habilita otra recarga automatica: sin este limite, un backend que
+  /// rechaza todos los cursores dejaria el listado recargando sin fin.
+  final bool isCursorRecovery;
 }
 
 /// Pide la pagina siguiente del recorrido vigente (scroll infinito o

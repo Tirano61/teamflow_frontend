@@ -24,6 +24,7 @@ class DiscussionKanbanBoard extends StatelessWidget {
     required this.onAssignToMe,
     required this.onChangeStatus,
     required this.onLoadMore,
+    required this.onAutoLoadMore,
     this.useOuterPadding = true,
     super.key,
   });
@@ -40,6 +41,9 @@ class DiscussionKanbanBoard extends StatelessWidget {
 
   /// `status` es la columna que pide mas; `null` para una sola pagina.
   final void Function(DiscussionRecordStatus? status) onLoadMore;
+
+  /// Igual que [onLoadMore], pedido por el scroll y no por el usuario.
+  final void Function(DiscussionRecordStatus? status) onAutoLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +89,7 @@ class DiscussionKanbanBoard extends StatelessWidget {
             onManageAssignments: onManageAssignments,
             onChangeStatus: onChangeStatus,
             onLoadMore: onLoadMore,
+            onAutoLoadMore: onAutoLoadMore,
           ),
         ],
       ],
@@ -94,7 +99,7 @@ class DiscussionKanbanBoard extends StatelessWidget {
       enabled: state.canLoadNextPage,
       loadedCount: state.discussions.length,
       loadOnScrollEnd: false,
-      onLoadMore: () => onLoadMore(null),
+      onLoadMore: () => onAutoLoadMore(null),
       child: board,
     );
 

@@ -219,6 +219,7 @@ class _DiscussionsPageState extends State<DiscussionsPage> {
         onManageAssignments: _openAssignmentsDialog,
         onChangeStatus: _changeDiscussionStatus,
         onLoadMore: _loadNextPage,
+        onAutoLoadMore: _loadNextPageAutomatically,
       );
     }
 
@@ -232,6 +233,7 @@ class _DiscussionsPageState extends State<DiscussionsPage> {
       onManageAssignments: _openAssignmentsDialog,
       onChangeStatus: _changeDiscussionStatus,
       onLoadMore: _loadNextPage,
+      onAutoLoadMore: _loadNextPageAutomatically,
     );
   }
 
@@ -268,6 +270,15 @@ class _DiscussionsPageState extends State<DiscussionsPage> {
     context.read<DiscussionBloc>().add(
       LoadNextDiscussionsPageEvent(status: status),
     );
+  }
+
+  /// Pedido automatico del scroll. Se decide con el estado actual del bloc, no
+  /// con el del ultimo build: si la lista sigue desplazandose cuando falla una
+  /// pagina, no la vuelve a pedir sola; eso queda para `Reintentar`.
+  void _loadNextPageAutomatically([DiscussionRecordStatus? status]) {
+    if (context.read<DiscussionBloc>().state.canLoadNextPage) {
+      _loadNextPage(status);
+    }
   }
 
   Future<void> _openDiscussionCreate() async {

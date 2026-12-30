@@ -104,6 +104,17 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
   /// listado (las creadas localmente no lo mueven).
   Discussion? _loadedRangeStart;
 
+  /// Discussions cargadas cuando un cursor rechazado provoco la ultima recarga
+  /// automatica; `null` si todavia se puede hacer una. Se libera cuando el
+  /// recorrido pasa de esa cantidad (el cursor nuevo sirvio) o cuando el
+  /// usuario vuelve a pedir el listado.
+  int? _cursorRecoveryLoadedCount;
+
+  /// El cursor vigente fue rechazado y ya no quedaba recarga automatica: el
+  /// error esta a la vista y repetir el mismo pedido no sirve, asi que
+  /// `Reintentar` vuelve a empezar desde la primera pagina.
+  bool _nextCursorRejected = false;
+
   /// Pedido por columna del kanban: se piden paginas hasta sumar esta
   /// cantidad de discussions del estado pedido...
   static const int _minItemsPerColumnRequest = 5;
@@ -127,6 +138,13 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
         state.listStatus == DiscussionListStatus.ready &&
         filters == state.filters;
     final mergeIntoLoaded = sameTraversal && event.silent;
+
+    if (!event.silent && !event.isCursorRecovery) {
+      _cursorRecoveryLoadedCount = null;
+    }
+    if (!mergeIntoLoaded) {
+      _nextCursorRejected = false;
+    }
 
     if (!sameTraversal) {
       // Recorrido nuevo: nada del anterior (discussions, cursor, contadores)
@@ -256,6 +274,11 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
       return;
     }
 
+    if (_nextCursorRejected) {
+      _restartAfterRejectedCursor(emit);
+      return;
+    }
+
     final target = _statusOrNull(event.status);
     if (target != null && state.isStatusFullyLoaded(target)) {
       return;
@@ -324,6 +347,12 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
         summary: page.summary,
         nextPageErrorMessage: '',
       );
+      final recoveryLoadedCount = _cursorRecoveryLoadedCount;
+      if (recoveryLoadedCount != null &&
+          next.discussions.length > recoveryLoadedCount) {
+        _cursorRecoveryLoadedCount = null;
+      }
+
       final keepLoading =
           target != null &&
           next.hasNextPage &&
@@ -344,26 +373,37 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
       // Los filtros son los mismos con los que la primera pagina respondio
       // 200: un 400 aca es el cursor rechazado (`Invalid cursor` /
       // `Cursor does not match the current filters`). Se descarta el
-      // recorrido y se vuelve a pedir la primera pagina.
-      emit(
-        state.copyWith(
-          isLoadingNextPage: false,
-          operationMessage: 'El listado se actualizo desde el inicio.',
-        ),
-      );
-      add(
-        LoadDiscussionsEvent(
-          filters: state.filters,
-          currentUserId: state.currentUserId,
-        ),
-      );
-      return;
+      // recorrido y se vuelve a pedir la primera pagina, una sola vez: si el
+      // cursor nuevo tambien se rechaza, queda el error con `Reintentar`.
+      if (_cursorRecoveryLoadedCount == null) {
+        _cursorRecoveryLoadedCount = state.discussions.length;
+        _restartAfterRejectedCursor(emit);
+        return;
+      }
+      _nextCursorRejected = true;
     }
 
     emit(
       state.copyWith(
         isLoadingNextPage: false,
         nextPageErrorMessage: failure.message,
+      ),
+    );
+  }
+
+  /// Descarta el recorrido del cursor rechazado y pide la primera pagina.
+  void _restartAfterRejectedCursor(Emitter<DiscussionState> emit) {
+    emit(
+      state.copyWith(
+        isLoadingNextPage: false,
+        operationMessage: 'El listado se actualizo desde el inicio.',
+      ),
+    );
+    add(
+      LoadDiscussionsEvent(
+        filters: state.filters,
+        currentUserId: state.currentUserId,
+        isCursorRecovery: true,
       ),
     );
   }

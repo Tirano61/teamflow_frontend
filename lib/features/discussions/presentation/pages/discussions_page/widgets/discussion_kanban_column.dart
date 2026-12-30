@@ -29,6 +29,7 @@ class DiscussionKanbanColumn extends StatelessWidget {
     required this.onAssignToMe,
     required this.onChangeStatus,
     required this.onLoadMore,
+    required this.onAutoLoadMore,
     super.key,
   });
 
@@ -46,6 +47,9 @@ class DiscussionKanbanColumn extends StatelessWidget {
 
   /// Pide mas discussions para [status] en el recorrido compartido.
   final void Function(DiscussionRecordStatus status) onLoadMore;
+
+  /// Igual que [onLoadMore], pedido por el scroll y no por el usuario.
+  final void Function(DiscussionRecordStatus status) onAutoLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +112,7 @@ class DiscussionKanbanColumn extends StatelessWidget {
                       enabled: state.canLoadNextPage && showFooter,
                       loadedCount: state.discussions.length,
                       fillViewport: false,
-                      onLoadMore: () => onLoadMore(status),
+                      onLoadMore: () => onAutoLoadMore(status),
                       child: ListView.builder(
                         padding: const EdgeInsets.all(AppSpacing.sm),
                         itemCount: items.length + (showFooter ? 1 : 0),
