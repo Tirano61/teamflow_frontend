@@ -566,7 +566,7 @@ class DiscussionMessageBloc
 
     return DiscussionMessagePage(
       data: data,
-      page: 1,
+      page: current.page,
       limit: current.limit,
       total: total,
       totalPages: (total / current.limit).ceil(),
