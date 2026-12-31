@@ -38,6 +38,13 @@ class HttpRestClient implements RestClient {
   final Uri _baseUri;
   static const Duration _requestTimeout = Duration(seconds: 15);
 
+  /// Tope del limite de una subida. Node corta a los 5 minutos la request que
+  /// no termino de recibir (`requestTimeout`): esperar mas no la salva.
+  static const Duration _maxUploadTimeout = Duration(minutes: 5);
+
+  /// Velocidad de subida mas baja que se contempla, en bytes por segundo.
+  static const int _minUploadBytesPerSecond = 100 * 1024;
+
   static const String _sessionExpiredMessage =
       'Tu sesión expiró o no es válida. Inicia sesión nuevamente.';
 
@@ -99,6 +106,7 @@ class HttpRestClient implements RestClient {
     return _execute<T>(
       path: path,
       queryParameters: queryParameters,
+      timeout: _uploadTimeout(fileBytes.length),
       // Un `MultipartRequest` no se puede reenviar: cada intento arma uno
       // nuevo. El `Content-Type` (con el boundary) lo pone el propio request.
       send: (uri, clientHeaders) async {
@@ -175,6 +183,7 @@ class HttpRestClient implements RestClient {
     )
     send,
     bool isWrite = true,
+    Duration timeout = _requestTimeout,
   }) async {
     final uri = _buildUri(path, queryParameters);
 
@@ -183,6 +192,7 @@ class HttpRestClient implements RestClient {
         await _transport(
           () => send(uri, _baseHeaders()),
           mayHaveBeenApplied: false,
+          timeout: timeout,
         ),
         requiresAuth: false,
         mayHaveBeenApplied: false,
@@ -193,12 +203,14 @@ class HttpRestClient implements RestClient {
     var response = await _transport(
       () => send(uri, _authenticatedHeaders(accessToken)),
       mayHaveBeenApplied: isWrite,
+      timeout: timeout,
     );
 
     if (response.statusCode == 401) {
       response = await _retryAfterUnauthorized(
         rejectedAccessToken: accessToken,
         isWrite: isWrite,
+        timeout: timeout,
         resend: (renewedAccessToken) =>
             send(uri, _authenticatedHeaders(renewedAccessToken)),
       );
@@ -216,6 +228,7 @@ class HttpRestClient implements RestClient {
   Future<http.Response> _retryAfterUnauthorized({
     required String rejectedAccessToken,
     required bool isWrite,
+    required Duration timeout,
     required Future<http.Response> Function(String accessToken) resend,
   }) async {
     final renewal = await _authTokenProvider.renewRejectedAccessToken(
@@ -227,6 +240,7 @@ class HttpRestClient implements RestClient {
         final retried = await _transport(
           () => resend(accessToken),
           mayHaveBeenApplied: isWrite,
+          timeout: timeout,
         );
         if (retried.statusCode == 401) {
           await _authTokenProvider.expireSession(accessToken);
@@ -253,6 +267,15 @@ class HttpRestClient implements RestClient {
     return token;
   }
 
+  /// Limite de una subida: el de cualquier request mas lo que tarda el archivo
+  /// a [_minUploadBytesPerSecond]. Con uno chico queda casi igual.
+  static Duration _uploadTimeout(int fileSizeBytes) {
+    final timeout =
+        _requestTimeout +
+        Duration(seconds: fileSizeBytes ~/ _minUploadBytesPerSecond);
+    return timeout < _maxUploadTimeout ? timeout : _maxUploadTimeout;
+  }
+
   /// Envia la request y traduce los errores de transporte.
   ///
   /// [mayHaveBeenApplied]: la request es una escritura que el backend pudo
@@ -260,9 +283,10 @@ class HttpRestClient implements RestClient {
   Future<http.Response> _transport(
     Future<http.Response> Function() request, {
     required bool mayHaveBeenApplied,
+    required Duration timeout,
   }) async {
     try {
-      return await request().timeout(_requestTimeout);
+      return await request().timeout(timeout);
     } on SocketException catch (error) {
       _debugLog('socket error: ${error.message}');
       throw NetworkException(
