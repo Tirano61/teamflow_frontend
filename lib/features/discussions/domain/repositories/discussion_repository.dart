@@ -15,7 +15,12 @@ abstract class DiscussionRepository {
 
   Future<Result<DiscussionReadState>> markDiscussionAsRead(String discussionId);
 
-  Future<Result<Discussion>> createDiscussion(Discussion discussion);
+  /// [idempotencyKey]: UUID v4 de la operacion. Repetirla con los mismos datos
+  /// devuelve la discussion ya creada.
+  Future<Result<Discussion>> createDiscussion(
+    Discussion discussion, {
+    required String idempotencyKey,
+  });
 
   /// PATCH parcial: solo viajan los campos presentes en [changes]. Reemplazar
   /// el contexto requiere rol de gestion en el backend.

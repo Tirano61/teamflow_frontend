@@ -1,5 +1,6 @@
 ﻿import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/network/idempotency.dart';
 import '../../../../core/network/rest_client.dart';
 import '../../../../core/organization/organization_context.dart';
 import '../../domain/entities/discussion.dart';
@@ -19,7 +20,10 @@ abstract class DiscussionRemoteDataSource {
 
   Future<DiscussionReadStateModel> markDiscussionAsRead(String discussionId);
 
-  Future<DiscussionModel> createDiscussion(DiscussionModel discussion);
+  Future<DiscussionModel> createDiscussion(
+    DiscussionModel discussion, {
+    required String idempotencyKey,
+  });
 
   /// PATCH parcial: solo viajan los campos presentes en [changes]. El
   /// contexto (`moduleIds`/`componentIds`/`tagIds`) solo con rol de gestion
@@ -110,13 +114,22 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
   }
 
   @override
-  Future<DiscussionModel> createDiscussion(DiscussionModel discussion) async {
+  Future<DiscussionModel> createDiscussion(
+    DiscussionModel discussion, {
+    required String idempotencyKey,
+  }) async {
     final payload = discussion.toJson()..remove('id');
 
-    final response = await _restClient.post<Object?>(
-      ApiEndpoints.discussions(_organizationId),
-      body: payload,
-    );
+    final RestResponse<Object?> response;
+    try {
+      response = await _restClient.post<Object?>(
+        ApiEndpoints.discussions(_organizationId),
+        body: payload,
+        headers: {idempotencyKeyHeader: idempotencyKey},
+      );
+    } on HttpStatusException catch (error) {
+      throw idempotencyExceptionFrom(error) ?? error;
+    }
 
     return _parseSingleDiscussion(response.data);
   }

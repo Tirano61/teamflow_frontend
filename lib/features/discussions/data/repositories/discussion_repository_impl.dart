@@ -56,10 +56,16 @@ class DiscussionRepositoryImpl implements DiscussionRepository {
   }
 
   @override
-  Future<Result<Discussion>> createDiscussion(Discussion discussion) async {
+  Future<Result<Discussion>> createDiscussion(
+    Discussion discussion, {
+    required String idempotencyKey,
+  }) async {
     try {
       final model = DiscussionModel.fromEntity(discussion);
-      final created = await _remoteDataSource.createDiscussion(model);
+      final created = await _remoteDataSource.createDiscussion(
+        model,
+        idempotencyKey: idempotencyKey,
+      );
       return Success<Discussion>(created.toEntity());
     } catch (error) {
       return FailureResult<Discussion>(mapExceptionToFailure(error));
