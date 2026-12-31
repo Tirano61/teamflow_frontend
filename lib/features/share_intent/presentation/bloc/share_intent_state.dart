@@ -1,3 +1,4 @@
+import '../../../discussion_messages/domain/validation/discussion_message_rules.dart';
 import '../../../discussions/domain/entities/discussion.dart';
 import '../../domain/entities/shared_content.dart';
 
@@ -111,6 +112,15 @@ class ShareIntentState {
           return title.contains(query);
         })
         .toList(growable: false);
+  }
+
+  /// Motivo por el que el contenido pendiente no se puede enviar a ninguna
+  /// discussion (demasiado grande), o `null`. Se conoce antes de elegir destino.
+  String? get pendingContentError {
+    final sizeBytes = pendingContent?.sizeBytes;
+    return sizeBytes == null
+        ? null
+        : DiscussionMessageRules.validateAttachmentSize(sizeBytes);
   }
 
   ShareIntentState copyWith({

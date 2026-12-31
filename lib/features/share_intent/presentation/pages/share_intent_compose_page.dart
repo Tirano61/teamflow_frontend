@@ -66,6 +66,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
           }
 
           final selectedDiscussion = state.selectedDiscussion;
+          final contentError = state.pendingContentError;
 
           return Padding(
             padding: const EdgeInsets.all(16),
@@ -73,6 +74,16 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildPreviewCard(context, pending),
+                if (contentError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    contentError,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Text(
                   'Tema',
@@ -314,6 +325,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
 
   bool _canSend(ShareIntentState state) {
     return state.pendingContent != null &&
+        state.pendingContentError == null &&
         state.selectedDiscussionId != null &&
         state.selectedDiscussionId!.trim().isNotEmpty &&
         state.sendStatus != ShareIntentSendStatus.sending;
