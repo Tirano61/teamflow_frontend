@@ -1,3 +1,4 @@
+import '../../../../core/error/definitive_rejection.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/failure_mapper.dart';
 import '../../../../core/error/result.dart';
@@ -177,23 +178,8 @@ class SendDiscussionMessage {
 
     // Despues de un intento incierto, el rechazo de este no dice nada sobre
     // aquel: el backend valida sesion y permisos antes de mirar la clave.
-    return !send.mayHaveBeenStored && _isDefinitiveRejection(failure)
+    return !send.mayHaveBeenStored && isDefinitiveRejection(failure)
         ? PendingMessageSendStatus.rejected
         : PendingMessageSendStatus.uncertain;
-  }
-
-  /// Solo es definitivo el rechazo que el backend respondio con un 4xx o el
-  /// que ocurrio antes de enviar la request. Un corte, un timeout, un 5xx o
-  /// una respuesta ilegible pueden llegar despues de guardar el mensaje.
-  static bool _isDefinitiveRejection(Failure failure) {
-    if (failure is ServerFailure) {
-      return failure.statusCode < 500;
-    }
-
-    return failure is ValidationFailure ||
-        failure is SessionRequiredFailure ||
-        failure is UnauthorizedFailure ||
-        failure is PermissionDeniedFailure ||
-        failure is OrganizationRequiredFailure;
   }
 }

@@ -1,5 +1,6 @@
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/network/idempotency.dart';
 import '../../../../core/network/rest_client.dart';
 import '../../../../core/organization/organization_context.dart';
 import 'package:flutter/foundation.dart';
@@ -113,10 +114,10 @@ class DiscussionMessageRemoteDataSourceImpl
           Uri.encodeComponent(discussionId),
         ),
         body: payload.toCreateJson(),
-        headers: {_idempotencyKeyHeader: idempotencyKey},
+        headers: {idempotencyKeyHeader: idempotencyKey},
       );
     } on HttpStatusException catch (error) {
-      throw _idempotencyExceptionFrom(error) ?? error;
+      throw idempotencyExceptionFrom(error) ?? error;
     }
 
     return DiscussionMessageModel.fromPayload(
@@ -165,10 +166,10 @@ class DiscussionMessageRemoteDataSourceImpl
         fileField: 'file',
         fileBytes: fileBytes,
         fileName: normalizedFileName,
-        headers: {_idempotencyKeyHeader: idempotencyKey},
+        headers: {idempotencyKeyHeader: idempotencyKey},
       );
     } on HttpStatusException catch (error) {
-      throw _idempotencyExceptionFrom(error) ??
+      throw idempotencyExceptionFrom(error) ??
           _fileTooLargeExceptionFrom(error) ??
           error;
     }
@@ -226,23 +227,6 @@ class DiscussionMessageRemoteDataSourceImpl
         Uri.encodeComponent(messageId),
       ),
     );
-  }
-
-  static const String _idempotencyKeyHeader = 'Idempotency-Key';
-
-  /// Rechazos propios de la idempotencia. El backend nombra el header en los
-  /// tres mensajes; cualquier otro 400, 409 o 410 no se reinterpreta.
-  DataException? _idempotencyExceptionFrom(HttpStatusException error) {
-    if (!error.message.contains(_idempotencyKeyHeader)) {
-      return null;
-    }
-
-    return switch (error.statusCode) {
-      400 => InvalidIdempotencyKeyException(error.message),
-      409 => IdempotencyConflictException(error.message),
-      410 => SentMessageDeletedException(error.message),
-      _ => null,
-    };
   }
 
   /// 413 de una subida, con el texto en espanol. Conserva el estado: sigue

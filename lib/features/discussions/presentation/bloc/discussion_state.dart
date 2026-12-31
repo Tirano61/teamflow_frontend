@@ -2,6 +2,7 @@
 import '../../domain/entities/discussion_developer.dart';
 import '../../domain/entities/discussion_filters.dart';
 import '../../domain/entities/discussion_summary.dart';
+import '../../domain/entities/pending_discussion_creation.dart';
 
 /// Estado de las operaciones sobre una discussion (detalle, creacion,
 /// edicion). El listado paginado usa [DiscussionListStatus].
@@ -46,6 +47,7 @@ class DiscussionState {
     this.operationDiscussionId,
     this.errorMessage = '',
     this.operationMessage = '',
+    this.pendingCreation,
   });
 
   final DiscussionStatus status;
@@ -89,6 +91,9 @@ class DiscussionState {
   final String? operationDiscussionId;
   final String errorMessage;
   final String operationMessage;
+
+  /// Creacion que pudo haberse guardado y nadie confirmo todavia.
+  final PendingDiscussionCreation? pendingCreation;
 
   /// Ya estan cargadas todas las discussions de [status] que cuenta el
   /// backend (`summary.byStatus`), o el recorrido termino. Sin contadores
@@ -143,6 +148,8 @@ class DiscussionState {
     bool clearOperationDiscussionId = false,
     String? errorMessage,
     String? operationMessage,
+    PendingDiscussionCreation? pendingCreation,
+    bool clearPendingCreation = false,
   }) {
     return DiscussionState(
       status: status ?? this.status,
@@ -175,6 +182,9 @@ class DiscussionState {
           : operationDiscussionId ?? this.operationDiscussionId,
       errorMessage: errorMessage ?? this.errorMessage,
       operationMessage: operationMessage ?? this.operationMessage,
+      pendingCreation: clearPendingCreation
+          ? null
+          : pendingCreation ?? this.pendingCreation,
     );
   }
 }

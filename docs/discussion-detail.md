@@ -53,7 +53,7 @@ Si falla la carga inicial, la conversacion muestra el error con `Reintentar`, no
 
 Cada envio es un `PendingMessageSend`: clave UUID v4, usuario, organizacion, discussion, tipo, texto y, en adjuntos, nombre y bytes exactos (los de la imagen ya optimizada). Lo crea `SendDiscussionMessage.prepareText` / `prepareAttachment` una sola vez; `SendDiscussionMessage(clave)` hace un intento con esos datos guardados. Es el unico camino para enviar, tambien desde el editor y desde compartir contenido.
 
-- La clave viaja en `Idempotency-Key` solo en `POST .../messages` y `POST .../messages/files`. La repeticion interna del cliente HTTP tras renovar el Access Token usa la misma.
+- La clave viaja en `Idempotency-Key` en `POST .../messages`, `POST .../messages/files` y `POST .../discussions` (ver "Crear una discussion"). La repeticion interna del cliente HTTP tras renovar el Access Token usa la misma.
 - Un reintento manda siempre la operacion original. Nunca lee el composer.
 - Un texto nuevo, aunque sea igual, es otra operacion con otra clave.
 - Todo 201 confirma el envio. `Idempotency-Replayed` no se lee: es informativo y en Web no es accesible (el backend no lo expone por CORS). El mensaje se incorpora por `id`, asi que un reintento no lo duplica en pantalla.
@@ -87,6 +87,21 @@ Cada envio es un `PendingMessageSend`: clave UUID v4, usuario, organizacion, dis
 
 No hay cola en segundo plano ni reintentos automaticos. No se escriben claves ni contenido en logs.
 
+## Crear una discussion
+
+`CreateDiscussion` sigue las reglas de los envios: `prepare` genera la clave una sola vez y cada intento manda los mismos datos. Requiere un backend que acepte `Idempotency-Key` en `POST .../discussions`; uno anterior lo ignora y puede duplicar.
+
+| Resultado | Cuando | Editor |
+| --- | --- | --- |
+| Confirmada | 201, nueva o repetida. | Sigue con los adjuntos o se cierra. |
+| Rechazada | 4xx sin ningun intento incierto antes, o fallo antes de enviar. | Queda editable. El proximo intento usa otra clave. |
+| Sin confirmar | Timeout, corte, 5xx, respuesta ilegible, o cualquier rechazo despues de un intento incierto. | Datos fijos (`DiscussionState.pendingCreation`), con `Reintentar` y `Descartar`. |
+| 409 de idempotencia | La clave identifica otra solicitud. | Igual, sin `Reintentar`. |
+
+- Los datos quedan fijos porque cambiarlos con la misma clave es un 409, y con otra puede crear dos discussions. Para cambiarlos hay que `Descartar`, que pide confirmacion y avisa de ese riesgo. Tambien se puede reintentar y editar la discussion despues.
+- Mientras se crea no se puede salir del editor.
+- Al salir, por `Cancelar` o volviendo atras, el tablero se entera: incorpora la discussion creada aunque falten adjuntos y, si quedo una creacion sin confirmar o descartada, vuelve a pedir el listado.
+
 ## Largo maximo de los textos
 
 El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La app aplica el mismo limite con `DiscussionMessageRules.validateContentLength` en:
@@ -115,7 +130,7 @@ El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La a
 
 ## Limitaciones conocidas
 
-- La creacion de una discussion (`POST .../discussions`, con su mensaje inicial) no tiene idempotencia en el backend: repetirla tras un resultado incierto puede duplicarla.
+- La creacion sin confirmar de una discussion vive en el editor: si se sale o se cierra la app, su clave se pierde y crearla de nuevo puede duplicarla.
 - El cliente HTTP corta a los 15 segundos, salvo las subidas de archivos, que suman 1 segundo por cada 100 KB: unos 25 s con 1 MB, 1 minuto con 5 MB y 4 minutos y medio con 25 MB. El tope es de 5 minutos, porque Node corta ahi la request que no termino de recibir. Con una red mas lenta que eso, cada reintento vuelve a subir todo y puede quedar otra vez incierto: no duplica, pero puede no confirmarse nunca.
 - Durante una subida lenta el composer no deja enviar otro mensaje hasta que termina o se cumple el limite. Se puede salir de la discussion: la subida sigue.
 - Los archivos pendientes ocupan memoria hasta que se confirman o se descartan.

@@ -72,6 +72,10 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   bool _waitingForAttachmentUpload = false;
   DiscussionMessageEvent? _attachmentUploadRequest;
 
+  /// Se descarto una creacion que pudo haberse guardado: al salir, el tablero
+  /// se vuelve a pedir para mostrarla si existe.
+  bool _discardedCreation = false;
+
   @override
   void initState() {
     super.initState();
@@ -107,6 +111,20 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final hasPendingCreation = context.select<DiscussionBloc, bool>((bloc) => bloc.state.pendingCreation != null);
+
+    return PopScope<Object?>(
+      canPop: !_isCreatingDiscussion && !hasPendingCreation && !_discardedCreation && _createdDiscussionId == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _leave();
+        }
+      },
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_isEditing ? 'Editar tema' : 'Nuevo tema')),
       body: MultiBlocListener(
@@ -138,7 +156,11 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
             final isBusy = isLoading || _submitInProgress || isUploadingAttachment;
             // Sin permiso de edicion el formulario queda solo lectura, pero no
             // se muestra como "ocupado" y Cancelar sigue disponible.
-            final canInteract = !isBusy && canEditDiscussion;
+            // Con una creacion sin confirmar los datos quedan fijos: repetirla
+            // con otros seria un conflicto o un tema duplicado.
+            final pendingCreation = state.pendingCreation;
+            final canInteract = !isBusy && canEditDiscussion && pendingCreation == null;
+            final canSubmit = pendingCreation == null ? canInteract && _canSubmit : !isBusy && pendingCreation.canRetry;
 
             return LayoutBuilder(
               builder: (context, constraints) {
@@ -202,12 +224,13 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
                                 ],
                                 const SizedBox(height: AppSpacing.lg),
                                 if (isBusy) ...[LinearProgressIndicator(value: _attachmentUploadProgress), const SizedBox(height: AppSpacing.sm), Text(_busyMessage, style: Theme.of(context).textTheme.bodySmall), const SizedBox(height: AppSpacing.md)],
+                                if (pendingCreation != null && !isBusy) ...[_PendingCreationNotice(message: state.errorMessage, onDiscard: _confirmDiscardCreation), const SizedBox(height: AppSpacing.md)],
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
-                                    TextButton(onPressed: isBusy ? null : () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                                    TextButton(onPressed: isBusy ? null : _leave, child: const Text('Cancelar')),
                                     const SizedBox(width: AppSpacing.sm),
-                                    ElevatedButton(onPressed: !canInteract || !_canSubmit ? null : _saveDiscussion, child: Text(_primaryActionLabel)),
+                                    ElevatedButton(onPressed: canSubmit ? _saveDiscussion : null, child: Text(pendingCreation == null ? _primaryActionLabel : 'Reintentar')),
                                   ],
                                 ),
                               ],
@@ -304,6 +327,60 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   bool get _hasCreatedDiscussionPendingAttachments {
     final discussionId = _createdDiscussionId?.trim();
     return discussionId != null && discussionId.isNotEmpty && _pendingAttachments.isNotEmpty && _attachmentUploadIndex < _pendingAttachments.length;
+  }
+
+  bool get _isCreatingDiscussion => _submitInProgress && _submitFlowStage == _SubmitFlowStage.creatingDiscussion && _createdDiscussionId == null;
+
+  /// Salida por `Cancelar` o por volver atras. Quien abrio el editor se entera
+  /// del tema que ya se creo (aunque falten adjuntos) o del que pudo crearse.
+  Future<void> _leave() async {
+    if (_isCreatingDiscussion) {
+      _showMessage('Espera a que termine la creación del tema.');
+      return;
+    }
+
+    final state = context.read<DiscussionBloc>().state;
+    if (state.pendingCreation != null) {
+      final confirmed = await _confirm(title: '¿Salir sin confirmar?', message: 'Se perderá lo que escribiste. Actualizaremos el tablero para que veas si el tema llegó a crearse.', action: 'Salir');
+      if (!confirmed || !mounted) {
+        return;
+      }
+      Navigator.pop<Object>(context, true);
+      return;
+    }
+
+    if (_discardedCreation) {
+      Navigator.pop<Object>(context, true);
+      return;
+    }
+
+    final created = _createdDiscussionId == null ? null : state.selectedDiscussion;
+    Navigator.pop<Object>(context, created ?? false);
+  }
+
+  Future<void> _confirmDiscardCreation() async {
+    final confirmed = await _confirm(title: '¿Descartar este intento?', message: 'Podrás cambiar los datos, pero si el tema ya se había creado, al tocar "Crear tema" se creará otro.', action: 'Descartar');
+    if (!confirmed || !mounted) {
+      return;
+    }
+
+    _discardedCreation = true;
+    context.read<DiscussionBloc>().add(const DiscardDiscussionCreationEvent());
+  }
+
+  Future<bool> _confirm({required String title, required String message, required String action}) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Volver')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(action)),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   String get _primaryActionLabel {
@@ -557,7 +634,8 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     // Devuelve la discussion que confirmo el backend (respuesta del POST o del
     // PATCH) para que quien abrio el editor la incorpore sin volver a pedirla.
     final saved = context.read<DiscussionBloc>().state.selectedDiscussion;
-    Navigator.pop<Object>(context, saved ?? true);
+    // Si antes se descarto un intento, puede haber otro tema: se pide todo.
+    Navigator.pop<Object>(context, _discardedCreation ? true : saved ?? true);
   }
 
   void _uploadNextAttachment() {
@@ -601,6 +679,16 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   }
 
   void _saveDiscussion() {
+    final bloc = context.read<DiscussionBloc>();
+    if (bloc.state.pendingCreation != null) {
+      setState(() {
+        _submitInProgress = true;
+        _submitFlowStage = _SubmitFlowStage.creatingDiscussion;
+      });
+      bloc.add(const RetryDiscussionCreationEvent());
+      return;
+    }
+
     if (_hasCreatedDiscussionPendingAttachments) {
       setState(() {
         _submitInProgress = true;
@@ -672,7 +760,6 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
       _waitingForAttachmentUpload = false;
     });
 
-    final bloc = context.read<DiscussionBloc>();
     if (!isEditing) {
       final discussion = Discussion(type: _selectedType, title: title, initialMessageContent: initialMessage, status: _status, moduleIds: _sortedIds(_selectedWorkModuleIds), componentIds: _sortedIds(_selectedComponentIds), tagIds: _sortedIds(_selectedTagIds));
       bloc.add(CreateDiscussionEvent(discussion));
@@ -702,6 +789,28 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+/// Aviso de una creacion sin confirmar, con el mismo criterio que la franja de
+/// envios pendientes del detalle.
+class _PendingCreationNotice extends StatelessWidget {
+  const _PendingCreationNotice({required this.message, required this.onDiscard});
+
+  final String message;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(message, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+        ),
+        TextButton(onPressed: onDiscard, child: const Text('Descartar')),
+      ],
+    );
   }
 }
 

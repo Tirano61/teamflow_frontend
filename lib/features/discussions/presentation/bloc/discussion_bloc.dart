@@ -7,6 +7,7 @@ import '../../domain/entities/discussion_developer.dart';
 import '../../domain/entities/discussion_filters.dart';
 import '../../domain/entities/discussion_page.dart';
 import '../../domain/entities/discussion_summary.dart';
+import '../../domain/entities/pending_discussion_creation.dart';
 import '../../domain/usecases/add_discussion_assignments.dart';
 import '../../domain/usecases/create_discussion.dart';
 import '../../domain/usecases/get_assignable_developers.dart';
@@ -48,6 +49,8 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
     on<LoadDiscussionEvent>(_onLoadDiscussion);
     on<MarkDiscussionAsReadEvent>(_onMarkDiscussionAsRead);
     on<CreateDiscussionEvent>(_onCreateDiscussion);
+    on<RetryDiscussionCreationEvent>(_onRetryDiscussionCreation);
+    on<DiscardDiscussionCreationEvent>(_onDiscardDiscussionCreation);
     on<UpdateDiscussionEvent>(_onUpdateDiscussion);
     on<DiscussionSavedEvent>(_onDiscussionSaved);
     on<SelectDiscussionEvent>(_onSelectDiscussion);
@@ -556,39 +559,95 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
     CreateDiscussionEvent event,
     Emitter<DiscussionState> emit,
   ) async {
+    // Con una creacion sin confirmar solo se puede repetirla o descartarla:
+    // otra clave podria duplicar la discussion.
+    if (state.pendingCreation != null) {
+      return;
+    }
+
+    await _attemptCreation(_createDiscussion.prepare(event.discussion), emit);
+  }
+
+  Future<void> _onRetryDiscussionCreation(
+    RetryDiscussionCreationEvent event,
+    Emitter<DiscussionState> emit,
+  ) async {
+    final creation = state.pendingCreation;
+    if (creation == null ||
+        !creation.canRetry ||
+        state.status == DiscussionStatus.loading) {
+      return;
+    }
+
+    await _attemptCreation(creation, emit);
+  }
+
+  void _onDiscardDiscussionCreation(
+    DiscardDiscussionCreationEvent event,
+    Emitter<DiscussionState> emit,
+  ) {
+    if (state.status == DiscussionStatus.loading) {
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        status: DiscussionStatus.initial,
+        errorMessage: '',
+        clearPendingCreation: true,
+      ),
+    );
+  }
+
+  static const String _unconfirmedCreationMessage =
+      'No pudimos confirmar si el tema se creó. '
+      '"Reintentar" no lo duplica.';
+
+  Future<void> _attemptCreation(
+    PendingDiscussionCreation creation,
+    Emitter<DiscussionState> emit,
+  ) async {
     emit(state.copyWith(status: DiscussionStatus.loading, errorMessage: ''));
 
-    final result = await _createDiscussion(event.discussion);
+    final outcome = await _createDiscussion(creation);
     if (isClosed) {
       return;
     }
 
-    if (result is Success<Discussion>) {
-      final created = result.data;
-      final reconciled = _reconcile(created, created: true);
-      emit(
-        state.copyWith(
-          status: DiscussionStatus.success,
-          selectedDiscussion: created,
-          selectedDiscussionId: created.id,
-          discussions: reconciled.discussions,
-          summary: reconciled.summary,
-          errorMessage: '',
-        ),
-      );
-      if (reconciled.needsRefresh) {
-        _refreshLoadedList();
-      }
-      return;
-    }
-
-    if (result is FailureResult<Discussion>) {
-      emit(
-        state.copyWith(
-          status: DiscussionStatus.error,
-          errorMessage: result.failure.message,
-        ),
-      );
+    switch (outcome) {
+      case DiscussionCreationConfirmed(discussion: final created):
+        final reconciled = _reconcile(created, created: true);
+        emit(
+          state.copyWith(
+            status: DiscussionStatus.success,
+            selectedDiscussion: created,
+            selectedDiscussionId: created.id,
+            discussions: reconciled.discussions,
+            summary: reconciled.summary,
+            errorMessage: '',
+            clearPendingCreation: true,
+          ),
+        );
+        if (reconciled.needsRefresh) {
+          _refreshLoadedList();
+        }
+      case DiscussionCreationRejected(:final failure):
+        emit(
+          state.copyWith(
+            status: DiscussionStatus.error,
+            errorMessage: failure.message,
+          ),
+        );
+      case DiscussionCreationUnconfirmed(:final creation, :final failure):
+        emit(
+          state.copyWith(
+            status: DiscussionStatus.error,
+            errorMessage: creation.canRetry
+                ? _unconfirmedCreationMessage
+                : failure.message,
+            pendingCreation: creation,
+          ),
+        );
     }
   }
 

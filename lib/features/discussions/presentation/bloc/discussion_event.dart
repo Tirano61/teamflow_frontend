@@ -65,6 +65,17 @@ class CreateDiscussionEvent extends DiscussionEvent {
   final Discussion discussion;
 }
 
+/// Repite `DiscussionState.pendingCreation` con su clave y sus datos.
+class RetryDiscussionCreationEvent extends DiscussionEvent {
+  const RetryDiscussionCreationEvent();
+}
+
+/// Olvida `DiscussionState.pendingCreation` en el dispositivo. No elimina la
+/// discussion si el backend llego a guardarla.
+class DiscardDiscussionCreationEvent extends DiscussionEvent {
+  const DiscardDiscussionCreationEvent();
+}
+
 class UpdateDiscussionEvent extends DiscussionEvent {
   const UpdateDiscussionEvent({
     required this.discussionId,
