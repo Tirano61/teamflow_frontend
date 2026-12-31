@@ -77,9 +77,14 @@ class _DiscussionsPageState extends State<DiscussionsPage> {
     // contexto; el tablero en si es visible para cualquier Membership ACTIVE.
     final permissions = context.watch<AuthBloc>().state.discussionPermissions;
 
+    // Una sola condicion decide donde va la accion de crear: boton flotante en
+    // pantallas compactas, barra superior en el resto. Se mide la pantalla y no
+    // el tablero para que nunca falten los dos accesos ni aparezcan a la vez.
+    final isCompact = _isCompactLayout(context);
+
     return WorkspaceMembersScaffold(
       title: const Text('TeamFlow'),
-      floatingActionButton: _isCompactLayout(context)
+      floatingActionButton: isCompact
           ? FloatingActionButton.extended(
               onPressed: _openDiscussionCreate,
               icon: const Icon(Icons.add),
@@ -135,7 +140,7 @@ class _DiscussionsPageState extends State<DiscussionsPage> {
                   children: [
                     DiscussionBoardTopBar(
                       permissions: permissions,
-                      isKanban: isKanban,
+                      showCreateAction: !isCompact,
                       viewFilter: _viewFilter,
                       unreadOnly: _unreadOnly,
                       hasAdvancedFilters: _advancedFilters.hasSelection,

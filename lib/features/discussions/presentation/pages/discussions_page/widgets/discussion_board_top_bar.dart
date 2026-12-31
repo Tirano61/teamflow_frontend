@@ -8,7 +8,7 @@ import '../discussion_view_filter.dart';
 class DiscussionBoardTopBar extends StatelessWidget {
   const DiscussionBoardTopBar({
     required this.permissions,
-    required this.isKanban,
+    required this.showCreateAction,
     required this.viewFilter,
     required this.unreadOnly,
     required this.hasAdvancedFilters,
@@ -25,7 +25,10 @@ class DiscussionBoardTopBar extends StatelessWidget {
   /// Permisos del usuario en la organizacion activa. Solo condicionan el
   /// filtro "Asignadas a mi": el resto del tablero es igual para todos.
   final DiscussionPermissions permissions;
-  final bool isKanban;
+
+  /// Muestra `Nuevo tema` en la barra. `false` cuando la pantalla ya ofrece el
+  /// boton flotante.
+  final bool showCreateAction;
   final DiscussionViewFilter viewFilter;
   final bool unreadOnly;
   final bool hasAdvancedFilters;
@@ -129,7 +132,7 @@ class DiscussionBoardTopBar extends StatelessWidget {
               ],
             ),
           ),
-          if (isKanban) ...[
+          if (showCreateAction) ...[
             const SizedBox(width: AppSpacing.sm),
             ElevatedButton.icon(
               onPressed: onCreateDiscussion,
