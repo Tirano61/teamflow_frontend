@@ -247,7 +247,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     if (email.isEmpty || password.trim().isEmpty) {
       emit(
         await _unauthenticatedState(
-          errorMessage: 'Email y password son obligatorios.',
+          errorMessage: 'El correo y la contraseña son obligatorios.',
           preserveOrganizationPreference: true,
         ),
       );
@@ -831,8 +831,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
 
     if (failure is NetworkFailure) {
-      return 'No hay conexion con el servidor. '
-          'Revisa tu conexion e intentalo de nuevo.';
+      return 'No hay conexión con el servidor. '
+          'Revisa tu conexión e inténtalo de nuevo.';
     }
 
     if (failure is ServerFailure) {
@@ -842,12 +842,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       }
 
       if (failure.statusCode >= 500) {
-        return 'El servidor no esta disponible en este momento. '
-            'Intentalo de nuevo en unos instantes.';
+        return 'El servidor no está disponible en este momento. '
+            'Inténtalo de nuevo en unos instantes.';
       }
     }
 
-    return 'No se pudo completar la actualizacion. Intentalo de nuevo.';
+    return 'No se pudo completar la actualización. Inténtalo de nuevo.';
   }
 
   /// Texto del aviso para un cambio detectado en segundo plano. Vacio si no
@@ -855,7 +855,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   String _noticeFor(UserContextChange change) {
     final lost = change.lostOrganization;
     if (lost != null) {
-      final lostLabel = _organizationLabel(lost, 'la organizacion activa');
+      final lostLabel = _organizationLabel(lost, 'la organización activa');
       final replacement = change.replacementOrganization;
       if (replacement == null) {
         return 'Ya no tienes acceso a $lostLabel.';
@@ -863,7 +863,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
       final replacementLabel = _organizationLabel(
         replacement,
-        'otra organizacion',
+        'otra organización',
       );
       return 'Ya no tienes acceso a $lostLabel. '
           'Ahora trabajas en $replacementLabel.';
@@ -871,10 +871,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
     final organization = change.roleChangedOrganization;
     if (organization != null) {
-      final roleLabel =
-          MembershipRole.fromApiValue(organization.role)?.label ??
-          organization.role.trim();
-      final label = _organizationLabel(organization, 'la organizacion');
+      final roleLabel = MembershipRole.labelOf(organization.role);
+      final label = _organizationLabel(organization, 'la organización');
       return 'Tu rol en $label ahora es $roleLabel.';
     }
 

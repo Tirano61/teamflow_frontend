@@ -5,8 +5,8 @@ import '../error/exceptions.dart';
 class OrganizationNotSelectedException extends DataException {
   const OrganizationNotSelectedException([
     super.message =
-        'No hay una organizacion activa seleccionada. '
-        'Selecciona una organizacion para continuar.',
+        'No hay una organización activa seleccionada. '
+        'Selecciona una organización para continuar.',
   ]);
 }
 
@@ -42,7 +42,7 @@ class OrganizationContext {
     final normalized = organizationId.trim();
     if (normalized.isEmpty) {
       throw const ValidationException(
-        'El organizationId no puede estar vacio.',
+        'El organizationId no puede estar vacío.',
       );
     }
 

@@ -41,7 +41,7 @@ class NetworkConfig {
       if (isReleaseBuild) {
         throw const NetworkConfigException(
           'Esta build no tiene configurada la URL del backend. '
-          'Compilala con --dart-define=API_BASE_URL=https://<servidor>/api/v1.',
+          'Compílala con --dart-define=API_BASE_URL=https://<servidor>/api/v1.',
         );
       }
       return localDevelopmentApiBaseUrl;
@@ -71,7 +71,7 @@ class NetworkConfig {
       }
       if (_isLocalMachineHost(uri.host)) {
         throw const NetworkConfigException(
-          'En una build release API_BASE_URL no puede apuntar a la maquina '
+          'En una build release API_BASE_URL no puede apuntar a la máquina '
           'local (localhost, loopback o el host del emulador).',
         );
       }
