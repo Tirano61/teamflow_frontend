@@ -382,6 +382,14 @@ class DiscussionMessageBloc
       return;
     }
 
+    final sizeError = DiscussionMessageRules.validateAttachmentSize(
+      event.fileBytes.length,
+    );
+    if (sizeError != null) {
+      _emitRejected(emit, event, sizeError);
+      return;
+    }
+
     final lengthError = DiscussionMessageRules.validateContentLength(
       event.content,
     );

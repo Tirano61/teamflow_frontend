@@ -13,6 +13,7 @@ import '../../../../work_modules/presentation/bloc/work_module_state.dart';
 import '../../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../../discussion_messages/domain/entities/discussion_message.dart';
 import '../../../../discussion_messages/domain/entities/pending_message_send.dart';
+import '../../../../discussion_messages/domain/validation/discussion_message_rules.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_bloc.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_event.dart';
 import '../../../../discussion_messages/presentation/bloc/discussion_message_operation_result.dart';
@@ -87,9 +88,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   UpdateDiscussionMessageEvent? _pendingEdit;
 
   bool get _submittingEdit => _pendingEdit != null;
-
-  static const int _maxWebVideoUploadBytes =
-      120 * 1024 * 1024; // 120 MB para video en web.
 
   @override
   void initState() {
@@ -598,11 +596,25 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       final selection = await FilePicker.platform.pickFiles(
         type: option.filePickerType,
         allowMultiple: false,
-        withData: true,
+        // En Android cargarlo en el selector cierra la app si el archivo no
+        // entra en memoria: se lee despues de controlar el tamano.
+        withData: kIsWeb,
         allowedExtensions: option.allowedExtensions,
       );
 
       if (!mounted || selection == null || selection.files.isEmpty) {
+        return;
+      }
+
+      final picked = selection.files.first;
+      // Una imagen se reduce antes de enviarla: se controla el resultado.
+      if (option != AttachmentOption.image &&
+          _rejectOversizedAttachment(picked.size)) {
+        return;
+      }
+
+      final bytes = picked.bytes ?? await picked.xFile.readAsBytes();
+      if (!mounted) {
         return;
       }
 
@@ -611,13 +623,11 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         return;
       }
 
-      final picked = selection.files.first;
-      final bytes = picked.bytes;
       final rawName = picked.name.trim();
       final originalFileName = rawName.isNotEmpty ? rawName : 'attachment';
       final optionalContent = _messageController.text.trim();
 
-      if (bytes == null || bytes.isEmpty) {
+      if (bytes.isEmpty) {
         _showMessage('No se pudo leer el archivo seleccionado.');
         return;
       }
@@ -640,14 +650,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         }
       }
 
-      if (kIsWeb &&
-          option == AttachmentOption.video &&
-          uploadBytes.length > _maxWebVideoUploadBytes) {
-        final sizeMb = (uploadBytes.length / (1024 * 1024)).toStringAsFixed(1);
-        _showMessage(
-          'Video demasiado grande para carga web directa ($sizeMb MB). '
-          'Prueba con un video más liviano o comprime el archivo.',
-        );
+      if (_rejectOversizedAttachment(uploadBytes.length)) {
         return;
       }
 
@@ -669,6 +672,18 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         _showMessage('Ocurrió un error al adjuntar el archivo.');
       }
     }
+  }
+
+  /// Avisa si un adjunto de [sizeBytes] supera el maximo e indica si lo hizo.
+  /// No toca el texto del composer.
+  bool _rejectOversizedAttachment(int sizeBytes) {
+    final sizeError = DiscussionMessageRules.validateAttachmentSize(sizeBytes);
+    if (sizeError == null) {
+      return false;
+    }
+
+    _showMessage(sizeError);
+    return true;
   }
 
   void _startInlineEdit(DiscussionMessage message) {
