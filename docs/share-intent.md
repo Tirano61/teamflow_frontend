@@ -61,6 +61,7 @@ Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscu
 - Preseleccion: la discussion que estaba abierta al llegar el contenido se preselecciona si esta en la primera pagina o, si no, pidiendola por id. Nunca reemplaza una eleccion posterior del usuario.
 - Cargar mas paginas no toca el contenido pendiente ni la seleccion.
 - Un envio a la vez: mientras se envia, el destino no se puede cambiar y un segundo toque de `Enviar` no vuelve a subir el archivo. El envio **no se reintenta** automaticamente.
+- Un archivo de 25 MB o mas no se puede enviar: el composer lo avisa al abrirse, con el maximo, y `Enviar` queda deshabilitado (ver "Composer" en `discussion-detail.md`). El archivo va con su tamano original, tambien si es una imagen.
 - Si el backend rechaza el envio (por ejemplo 404 `Discussion not found` porque la discussion se elimino), se muestra el error y se conservan el contenido y la seleccion para elegir otra o reintentar. Volver a enviar es una operacion nueva, con otra clave.
 - **Resultado incierto** (timeout, corte, 5xx): el archivo, con sus bytes y su clave UUID v4, pasa a los envios pendientes de la discussion de destino. El composer se cierra, se abre esa discussion con un aviso y desde su franja se reintenta sin duplicar o se descarta. Ver "Envios pendientes e idempotencia" en `discussion-detail.md`. No queda en el composer: elegir otro destino desde ahi podria dejar el archivo en dos discussions.
 - Cada archivo compartido es una operacion con su propia clave. No se admiten lotes (`SEND_MULTIPLE`).
