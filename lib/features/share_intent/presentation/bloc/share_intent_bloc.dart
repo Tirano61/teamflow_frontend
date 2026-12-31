@@ -393,7 +393,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
           state.copyWith(
             isLoadingMoreDiscussions: false,
             moreDiscussionsErrorMessage:
-                'No se pudieron cargar más discusiones.',
+                'No se pudieron cargar más temas.',
           ),
         );
         return;
@@ -441,7 +441,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     emit(
       state.copyWith(
         isLoadingMoreDiscussions: false,
-        infoMessage: 'La lista de discusiones se actualizó desde el inicio.',
+        infoMessage: 'La lista de temas se actualizó desde el inicio.',
         infoMessageVersion: state.infoMessageVersion + 1,
       ),
     );
@@ -548,7 +548,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
       emit(
         state.copyWith(
           sendStatus: ShareIntentSendStatus.error,
-          sendErrorMessage: 'Debes seleccionar una discussion.',
+          sendErrorMessage: 'Debes seleccionar un tema.',
         ),
       );
       return;
@@ -704,7 +704,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         sendErrorMessage: '',
         infoMessage: isConfirmed
             ? 'El contenido compartido ya se había enviado antes del cambio de organización.'
-            : 'No pudimos confirmar el envío del contenido compartido. Quedó pendiente en la discusion de la organización anterior.',
+            : 'No pudimos confirmar el envío del contenido compartido. Quedó pendiente en el tema de la organización anterior.',
         infoMessageVersion: state.infoMessageVersion + 1,
       ),
     );
@@ -712,8 +712,8 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
   }
 
   static const String _heldSendMessage =
-      'No pudimos confirmar si el archivo se envió. Quedó pendiente en la '
-      'discusión: puedes reintentarlo sin duplicarlo.';
+      'No pudimos confirmar si el archivo se envió. Quedó pendiente en el '
+      'tema: puedes reintentarlo sin duplicarlo.';
 
   Future<void> _onCancel(
     ShareIntentCancelEvent event,

@@ -97,7 +97,7 @@ class _ShareDiscussionPickerSheetState
                     children: [
                       Expanded(
                         child: Text(
-                          'Elegir discusion',
+                          'Elegir tema',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
@@ -114,7 +114,7 @@ class _ShareDiscussionPickerSheetState
                     decoration: InputDecoration(
                       border: const OutlineInputBorder(),
                       isDense: true,
-                      hintText: 'Filtrar las cargadas por título',
+                      hintText: 'Filtrar los cargados por título',
                       prefixIcon: const Icon(Icons.filter_list),
                       suffixIcon: state.isSearchActive
                           ? IconButton(
@@ -130,7 +130,7 @@ class _ShareDiscussionPickerSheetState
                   _LoadedSummary(state: state),
                   if (_restartedFromFirstPage)
                     Text(
-                      'La lista de discusiones se actualizó desde el inicio.',
+                      'La lista de temas se actualizó desde el inicio.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.primary,
                       ),
@@ -168,7 +168,7 @@ class _ShareDiscussionPickerSheetState
     if (state.discussions.isEmpty) {
       return const _CenteredMessage(
         icon: Icons.forum_outlined,
-        message: 'Esta organización todavía no tiene discusiones.',
+        message: 'Esta organización todavía no tiene temas.',
       );
     }
 
@@ -211,7 +211,7 @@ class _ShareDiscussionPickerSheetState
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
               child: Text(
-                'Ninguna discusion cargada coincide con '
+                'Ningún tema cargado coincide con '
                 '"${state.searchQuery.trim()}".',
                 textAlign: TextAlign.center,
               ),
@@ -282,15 +282,15 @@ class _LoadedSummary extends StatelessWidget {
     final String text;
     if (state.isSearchActive) {
       text = state.discussionsHasNextPage
-          ? 'El filtro solo busca entre las $loaded discusiones cargadas. '
+          ? 'El filtro solo busca entre los $loaded temas cargados. '
                 'Carga más para ampliarlo.'
-          : 'El filtro busca entre las $loaded discusiones de la organización.';
+          : 'El filtro busca entre los $loaded temas de la organización.';
     } else if (state.discussionsHasNextPage) {
       text = total != null && total > loaded
-          ? '$loaded de $total discusiones cargadas'
-          : '$loaded discusiones cargadas';
+          ? '$loaded de $total temas cargados'
+          : '$loaded temas cargados';
     } else {
-      text = loaded == 1 ? '1 discusion' : '$loaded discusiones';
+      text = loaded == 1 ? '1 tema' : '$loaded temas';
     }
 
     return Text(

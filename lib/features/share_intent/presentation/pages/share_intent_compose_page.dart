@@ -75,7 +75,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
                 _buildPreviewCard(context, pending),
                 const SizedBox(height: 16),
                 Text(
-                  'Discusion',
+                  'Tema',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
@@ -288,7 +288,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             enabled: enabled,
-            hintText: 'Seleccionar discusion',
+            hintText: 'Seleccionar tema',
             suffixIcon: const Icon(Icons.arrow_drop_down),
           ),
           child: selected == null

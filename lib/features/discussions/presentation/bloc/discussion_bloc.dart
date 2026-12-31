@@ -853,7 +853,7 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
     _handleDiscussionOperationResult(
       emit: emit,
       result: result,
-      successMessage: 'La discussion fue asignada a tu usuario.',
+      successMessage: 'El tema fue asignado a tu usuario.',
       clearAssignmentOperation: true,
     );
   }

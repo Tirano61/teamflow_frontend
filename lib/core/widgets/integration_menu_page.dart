@@ -62,7 +62,7 @@ class IntegrationMenuPage extends StatelessWidget {
                 const SizedBox(height: AppSpacing.lg),
                 _MenuAccessCard(
                   icon: Icons.forum_outlined,
-                  title: 'Discussions',
+                  title: 'Temas',
                   subtitle: 'Errores, ideas, mejoras y consultas',
                   onTap: () =>
                       Navigator.pushNamed(context, AppRoutes.discussions),

@@ -259,7 +259,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Detalle de discussion'),
+        title: const Text('Detalle del tema'),
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(true),
           icon: const Icon(Icons.arrow_back_rounded),

@@ -184,9 +184,9 @@ class AppRouter {
           return MaterialPageRoute<void>(
             settings: settings,
             builder: (_) => const AppPlaceholderPage(
-              title: 'Discussion Detail',
+              title: 'Detalle del tema',
               description:
-                  'Falta un discussionId válido para abrir la pantalla de detalle.',
+                  'Falta un identificador de tema válido para abrir el detalle.',
             ),
           );
         }

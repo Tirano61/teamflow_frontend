@@ -107,7 +107,7 @@ class _NoOrganizationViewState extends State<_NoOrganizationView> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'TeamFlow organiza las discusiones por organización. '
+                'TeamFlow organiza los temas por organización. '
                 'Necesitas pertenecer a una para acceder al espacio de trabajo.',
                 style: textTheme.bodyMedium,
               ),

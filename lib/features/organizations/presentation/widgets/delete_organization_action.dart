@@ -108,7 +108,7 @@ class _DeleteOrganizationWarningDialog extends StatelessWidget {
     'Miembros y membresías de la organización',
     'Invitaciones',
     'Módulos de trabajo, componentes y etiquetas',
-    'Discusiones y sus mensajes',
+    'Temas y sus mensajes',
     'Archivos adjuntos',
   ];
 
