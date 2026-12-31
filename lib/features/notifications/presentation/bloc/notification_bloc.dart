@@ -51,7 +51,7 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
   /// usuario no tiene Membership `ACTIVE`. No nombra la organizacion ni la
   /// Discussion.
   static const String _organizationUnavailableMessage =
-      'No tenes acceso a la organizacion de esta notificacion.';
+      'No tenés acceso a la organización de esta notificación.';
 
   Future<void> _onInitializeNotifications(
     InitializeNotificationsEvent event,

@@ -127,8 +127,7 @@ class _OrganizationMembersManagementPageState
       case MemberActionType.changeRole:
         final roleLabel = member == null
             ? ''
-            : MembershipRole.fromApiValue(member.role)?.label ??
-                  member.role.trim();
+            : MembershipRole.labelOf(member.role);
 
         if (name.isEmpty || roleLabel.isEmpty) {
           return 'Rol actualizado.';
@@ -140,13 +139,13 @@ class _OrganizationMembersManagementPageState
           return 'Miembro suspendido.';
         }
 
-        return '$name quedo suspendido y pierde el acceso a la organizacion.';
+        return '$name quedó suspendido y pierde el acceso a la organización.';
       case MemberActionType.reactivate:
         if (name.isEmpty) {
           return 'Miembro reactivado.';
         }
 
-        return '$name vuelve a tener acceso a la organizacion.';
+        return '$name vuelve a tener acceso a la organización.';
       case MemberActionType.none:
         return '';
     }
@@ -501,11 +500,11 @@ class _SuspendMemberButton extends StatelessWidget {
         title: Text(name.isEmpty ? 'Suspender miembro' : 'Suspender a $name'),
         content: Text(
           name.isEmpty
-              ? 'El miembro perdera el acceso a la organizacion hasta que lo '
-                    'reactives. Sigue perteneciendo a la organizacion y '
+              ? 'El miembro perderá el acceso a la organización hasta que lo '
+                    'reactives. Sigue perteneciendo a la organización y '
                     'conserva su rol.'
-              : '$name perdera el acceso a la organizacion hasta que lo '
-                    'reactives. Sigue perteneciendo a la organizacion y '
+              : '$name perderá el acceso a la organización hasta que lo '
+                    'reactives. Sigue perteneciendo a la organización y '
                     'conserva su rol.',
         ),
         actions: [
@@ -559,9 +558,9 @@ class _ReactivateMemberButton extends StatelessWidget {
         title: Text(name.isEmpty ? 'Reactivar miembro' : 'Reactivar a $name'),
         content: Text(
           name.isEmpty
-              ? 'El miembro volvera a tener acceso a la organizacion con el '
+              ? 'El miembro volverá a tener acceso a la organización con el '
                     'rol que ya tenia.'
-              : '$name volvera a tener acceso a la organizacion con el rol '
+              : '$name volverá a tener acceso a la organización con el rol '
                     'que ya tenia.',
         ),
         actions: [
@@ -601,7 +600,7 @@ class _ManagementEmptyState extends StatelessWidget {
             const Icon(Icons.manage_accounts_outlined),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Esta organizacion no tiene miembros para administrar.',
+              'Esta organización no tiene miembros para administrar.',
               style: textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
@@ -632,7 +631,7 @@ class _ManagementErrorState extends StatelessWidget {
             const Icon(Icons.error_outline_rounded),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'No se pudo cargar la administracion de miembros.',
+              'No se pudo cargar la administración de miembros.',
               style: textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),

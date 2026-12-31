@@ -97,7 +97,7 @@ class UserContextSyncErrorBanner extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          'Se muestra la ultima informacion disponible. '
+                          'Se muestra la última información disponible. '
                           '$detail',
                           style: textTheme.bodySmall,
                         ),

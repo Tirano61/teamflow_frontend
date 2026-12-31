@@ -83,7 +83,7 @@ class _DiscussionsPageState extends State<DiscussionsPage> {
           ? FloatingActionButton.extended(
               onPressed: _openDiscussionCreate,
               icon: const Icon(Icons.add),
-              label: const Text('Nueva'),
+              label: const Text('Nuevo'),
             )
           : null,
       body: MultiBlocListener(

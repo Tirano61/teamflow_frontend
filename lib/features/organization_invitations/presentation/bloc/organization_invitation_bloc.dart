@@ -176,7 +176,7 @@ class OrganizationInvitationBloc
   /// tecnico del cliente HTTP no se muestra.
   String _rejectFailureMessage(Failure failure) {
     if (failure is NetworkFailure || failure is ParsingFailure) {
-      return 'No pudimos confirmar si la invitacion se rechazo. Estamos '
+      return 'No pudimos confirmar si la invitación se rechazó. Estamos '
           'actualizando tus invitaciones para mostrar su estado real.';
     }
 
@@ -318,7 +318,7 @@ class OrganizationInvitationBloc
         state.copyWith(
           createStatus: CreateInvitationStatus.error,
           createErrorMessage:
-              'Selecciona un usuario de la busqueda antes de invitar.',
+              'Selecciona un usuario de la búsqueda antes de invitar.',
         ),
       );
       return;

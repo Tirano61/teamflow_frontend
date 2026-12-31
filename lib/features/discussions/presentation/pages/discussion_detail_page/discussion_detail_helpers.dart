@@ -75,7 +75,7 @@ String formatShortDateTime(DateTime? value) {
 
 String normalizedDiscussionTitle(String title) {
   final value = title.trim();
-  return value.isEmpty ? '(Sin titulo)' : value;
+  return value.isEmpty ? '(Sin título)' : value;
 }
 
 String creatorDisplayName(DiscussionCreator? creator) {

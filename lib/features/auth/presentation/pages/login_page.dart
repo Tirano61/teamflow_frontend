@@ -29,7 +29,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Iniciar sesion')),
+      appBar: AppBar(title: const Text('Iniciar sesión')),
       body: Center(
         // Con scroll: el teclado o una pantalla baja no desbordan el
         // formulario.
@@ -64,7 +64,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Autenticacion obligatoria para Workspace',
+                        'Inicia sesión para acceder a tu espacio de trabajo',
                         style: Theme.of(context).textTheme.bodyMedium,
                         textAlign: TextAlign.center,
                       ),
@@ -73,7 +73,7 @@ class _LoginPageState extends State<LoginPage> {
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
                         decoration: const InputDecoration(
-                          labelText: 'Email',
+                          labelText: 'Correo electrónico',
                           border: OutlineInputBorder(),
                         ),
                       ),
@@ -82,7 +82,7 @@ class _LoginPageState extends State<LoginPage> {
                         controller: _passwordController,
                         obscureText: true,
                         decoration: const InputDecoration(
-                          labelText: 'Password',
+                          labelText: 'Contraseña',
                           border: OutlineInputBorder(),
                         ),
                         onSubmitted: (_) => _submitLogin(context),
@@ -93,7 +93,7 @@ class _LoginPageState extends State<LoginPage> {
                             ? null
                             : () => _submitLogin(context),
                         child: Text(
-                          isSubmitting ? 'Ingresando...' : 'Iniciar sesion',
+                          isSubmitting ? 'Ingresando...' : 'Iniciar sesión',
                         ),
                       ),
                       const SizedBox(height: 8),

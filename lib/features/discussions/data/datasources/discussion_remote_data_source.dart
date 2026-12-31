@@ -93,7 +93,7 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
   ) async {
     final normalizedDiscussionId = discussionId.trim();
     if (normalizedDiscussionId.isEmpty) {
-      throw const ValidationException('A discussion id is required.');
+      throw const ValidationException('Falta el identificador del tema.');
     }
 
     final response = await _restClient.post<Object?>(
@@ -129,13 +129,13 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
     final id = discussionId.trim();
     if (id.isEmpty) {
       throw const ValidationException(
-        'A discussion id is required to update the discussion.',
+        'Falta el identificador del tema que se quiere actualizar.',
       );
     }
 
     if (changes.isEmpty) {
       throw const ValidationException(
-        'At least one field is required to update the discussion.',
+        'No hay cambios para guardar en el tema.',
       );
     }
 
@@ -156,7 +156,7 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
   }) async {
     final normalizedDiscussionId = discussionId.trim();
     if (normalizedDiscussionId.isEmpty) {
-      throw const ValidationException('A discussion id is required.');
+      throw const ValidationException('Falta el identificador del tema.');
     }
 
     final response = await _restClient.patch<Object?>(
@@ -189,7 +189,7 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
   }) async {
     final normalizedDiscussionId = discussionId.trim();
     if (normalizedDiscussionId.isEmpty) {
-      throw const ValidationException('A discussion id is required.');
+      throw const ValidationException('Falta el identificador del tema.');
     }
 
     final response = await _restClient.post<Object?>(
@@ -216,7 +216,7 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
   }) async {
     final normalizedDiscussionId = discussionId.trim();
     if (normalizedDiscussionId.isEmpty) {
-      throw const ValidationException('A discussion id is required.');
+      throw const ValidationException('Falta el identificador del tema.');
     }
 
     final response = await _restClient.put<Object?>(
@@ -246,7 +246,7 @@ class DiscussionRemoteDataSourceImpl implements DiscussionRemoteDataSource {
 
     if (normalizedDiscussionId.isEmpty || normalizedDeveloperUserId.isEmpty) {
       throw const ValidationException(
-        'Discussion id and developer user id are required.',
+        'Faltan los identificadores del tema y de la persona asignada.',
       );
     }
 

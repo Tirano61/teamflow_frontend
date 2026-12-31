@@ -51,11 +51,11 @@ class AuthSessionManager implements AuthTokenProvider {
   );
 
   static const String sessionExpiredMessage =
-      'Tu sesion expiro o no es valida. Inicia sesion nuevamente.';
+      'Tu sesión expiró o no es válida. Inicia sesión nuevamente.';
   static const String sessionRequiredMessage =
-      'Sesion no iniciada. Inicia sesion para continuar.';
+      'Sesión no iniciada. Inicia sesión para continuar.';
   static const String sessionEndedElsewhereMessage =
-      'La sesion se cerro o cambio en otra pestana. Inicia sesion nuevamente.';
+      'La sesión se cerró o cambió en otra pestaña. Inicia sesión nuevamente.';
   static const String passwordChangedMessage =
       'Tu contraseña se cambió y se cerraron todas tus sesiones. '
       'Inicia sesión con la contraseña nueva.';
@@ -398,7 +398,7 @@ class AuthSessionManager implements AuthTokenProvider {
           return _unavailable(
             error is DataException
                 ? error
-                : const NetworkException('No se pudo renovar la sesion.'),
+                : const NetworkException('No se pudo renovar la sesión.'),
             _networkBackoff,
           );
         })
@@ -434,7 +434,7 @@ class AuthSessionManager implements AuthTokenProvider {
         persisted = await _localDataSource.readSession();
       } catch (_) {
         return _unavailable(
-          const NetworkException('No se pudo leer la sesion guardada.'),
+          const NetworkException('No se pudo leer la sesión guardada.'),
           _networkBackoff,
         );
       }
@@ -503,7 +503,7 @@ class AuthSessionManager implements AuthTokenProvider {
         persisted = await _localDataSource.readSession();
       } catch (_) {
         return _unavailable(
-          const NetworkException('No se pudo leer la sesion guardada.'),
+          const NetworkException('No se pudo leer la sesión guardada.'),
           _networkBackoff,
         );
       }
@@ -603,7 +603,7 @@ class AuthSessionManager implements AuthTokenProvider {
         const HttpStatusException(
           statusCode: 429,
           message:
-              'Demasiados intentos de renovar la sesion. '
+              'Demasiados intentos de renovar la sesión. '
               'Intenta nuevamente en unos minutos.',
         ),
         _rateLimitBackoff,
@@ -615,7 +615,7 @@ class AuthSessionManager implements AuthTokenProvider {
         HttpStatusException(
           statusCode: error.statusCode,
           message:
-              'El servidor no pudo renovar la sesion. '
+              'El servidor no pudo renovar la sesión. '
               'Intenta nuevamente en unos instantes.',
         ),
         _serverBackoff,

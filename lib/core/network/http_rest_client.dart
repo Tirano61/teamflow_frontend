@@ -39,7 +39,7 @@ class HttpRestClient implements RestClient {
   static const Duration _requestTimeout = Duration(seconds: 15);
 
   static const String _sessionExpiredMessage =
-      'Tu sesion expiro o no es valida. Inicia sesion nuevamente.';
+      'Tu sesión expiró o no es válida. Inicia sesión nuevamente.';
 
   // Textos para el usuario. El detalle tecnico (URL, CORS, error del sistema)
   // queda solo en el log de depuracion.
@@ -246,7 +246,7 @@ class HttpRestClient implements RestClient {
     if (token == null || token.isEmpty) {
       _authTokenProvider.notifySessionRequired();
       throw const SessionNotStartedException(
-        'Sesion no iniciada. Inicia sesion para continuar.',
+        'Sesión no iniciada. Inicia sesión para continuar.',
       );
     }
 

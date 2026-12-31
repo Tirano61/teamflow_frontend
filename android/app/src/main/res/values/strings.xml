@@ -3,6 +3,6 @@
     <!-- Canal de notificaciones FCM de Discussions. El id no debe cambiar:
          Android conserva por id la configuracion que el usuario elija. -->
     <string name="discussions_notification_channel_id" translatable="false">teamflow_discussions</string>
-    <string name="discussions_notification_channel_name">Discussions</string>
-    <string name="discussions_notification_channel_description">Notificaciones de actividad en Discussions de TeamFlow</string>
+    <string name="discussions_notification_channel_name">Temas</string>
+    <string name="discussions_notification_channel_description">Notificaciones de actividad en los temas de TeamFlow</string>
 </resources>

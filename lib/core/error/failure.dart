@@ -10,7 +10,7 @@ class UnknownFailure extends Failure {
 
 class NetworkFailure extends Failure {
   const NetworkFailure([
-    super.message = 'No se pudo establecer conexion con el servidor.',
+    super.message = 'No se pudo establecer conexión con el servidor.',
   ]);
 }
 
@@ -35,7 +35,7 @@ class ParsingFailure extends Failure {
 
 class ValidationFailure extends Failure {
   const ValidationFailure([
-    super.message = 'Los datos enviados no son validos.',
+    super.message = 'Los datos enviados no son válidos.',
   ]);
 }
 
@@ -81,14 +81,14 @@ class SentMessageDeletedFailure extends Failure {
 
 class SessionRequiredFailure extends Failure {
   const SessionRequiredFailure([
-    super.message = 'Sesion no iniciada. Inicia sesion para continuar.',
+    super.message = 'Sesión no iniciada. Inicia sesión para continuar.',
   ]);
 }
 
 class UnauthorizedFailure extends Failure {
   const UnauthorizedFailure([
     super.message =
-        'Tu sesion expiro o no es valida. Inicia sesion nuevamente.',
+        'Tu sesión expiró o no es válida. Inicia sesión nuevamente.',
   ]);
 }
 
@@ -99,7 +99,7 @@ class SessionUpgradeRequiredFailure extends Failure {
   const SessionUpgradeRequiredFailure([
     super.message =
         'Actualizamos la seguridad de las sesiones. '
-        'Inicia sesion nuevamente.',
+        'Inicia sesión nuevamente.',
   ]);
 }
 
@@ -114,7 +114,7 @@ class PermissionDeniedFailure extends Failure {
 class OrganizationRequiredFailure extends Failure {
   const OrganizationRequiredFailure([
     super.message =
-        'No hay una organizacion activa seleccionada. '
-        'Selecciona una organizacion para continuar.',
+        'No hay una organización activa seleccionada. '
+        'Selecciona una organización para continuar.',
   ]);
 }

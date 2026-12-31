@@ -149,9 +149,9 @@ class DiscussionDetailHeader extends StatelessWidget {
                     : null,
               ),
               ...buildDiscussionContextChips(
-                label: 'Tag',
+                label: 'Etiqueta',
                 values: tagLabels,
-                emptyLabel: 'Sin tags',
+                emptyLabel: 'Sin etiquetas',
                 onTap: permissions.canManageContext ? onOpenTagSelector : null,
               ),
             ],

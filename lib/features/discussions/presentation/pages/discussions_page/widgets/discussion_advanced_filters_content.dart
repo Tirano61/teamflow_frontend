@@ -108,7 +108,7 @@ class _DiscussionAdvancedFiltersContentState
                     ),
                     const SizedBox(height: AppSpacing.md),
                     _buildSelectorSection(
-                      title: 'Tags',
+                      title: 'Etiquetas',
                       items: widget.tags
                           .where((item) => item.id != null)
                           .toList(growable: false),

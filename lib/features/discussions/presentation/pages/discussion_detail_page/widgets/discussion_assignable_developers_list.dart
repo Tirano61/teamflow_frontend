@@ -24,7 +24,7 @@ class DiscussionAssignableDevelopersList extends StatelessWidget {
         }
 
         if (state.assignableDevelopers.isEmpty) {
-          return const Text('No hay developers disponibles.');
+          return const Text('No hay personas disponibles para asignar.');
         }
 
         return ListView(

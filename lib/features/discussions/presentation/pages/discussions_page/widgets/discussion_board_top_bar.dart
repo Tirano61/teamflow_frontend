@@ -67,13 +67,13 @@ class DiscussionBoardTopBar extends StatelessWidget {
                   runSpacing: AppSpacing.sm,
                   children: [
                     FilterChip(
-                      label: const Text('Todas'),
+                      label: const Text('Todos'),
                       selected: viewFilter == DiscussionViewFilter.all,
                       onSelected: (_) =>
                           onViewFilterSelected(DiscussionViewFilter.all),
                     ),
                     FilterChip(
-                      label: const Text('Mis discussions'),
+                      label: const Text('Mis temas'),
                       selected: viewFilter == DiscussionViewFilter.mine,
                       onSelected: (_) =>
                           onViewFilterSelected(DiscussionViewFilter.mine),
@@ -82,7 +82,7 @@ class DiscussionBoardTopBar extends StatelessWidget {
                     // (OWNER/ADMIN/DEVELOPER) tienen discussions asignadas.
                     if (permissions.canManageDiscussions)
                       FilterChip(
-                        label: const Text('Asignadas a mi'),
+                        label: const Text('Asignados a mí'),
                         selected:
                             viewFilter == DiscussionViewFilter.assignedToMe,
                         onSelected: (_) => onViewFilterSelected(
@@ -98,7 +98,7 @@ class DiscussionBoardTopBar extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     FilterChip(
-                      label: const Text('No leídas'),
+                      label: const Text('No leídos'),
                       selected: unreadOnly,
                       onSelected: onUnreadOnlyChanged,
                     ),
@@ -115,13 +115,13 @@ class DiscussionBoardTopBar extends StatelessWidget {
                     OutlinedButton.icon(
                       onPressed: onRefresh,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Refresh'),
+                      label: const Text('Actualizar'),
                     ),
                     if (totalCount != null)
                       Text(
                         totalCount == 1
-                            ? '1 discussion'
-                            : '$totalCount discussions',
+                            ? '1 tema'
+                            : '$totalCount temas',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],
@@ -134,7 +134,7 @@ class DiscussionBoardTopBar extends StatelessWidget {
             ElevatedButton.icon(
               onPressed: onCreateDiscussion,
               icon: const Icon(Icons.add),
-              label: const Text('Nueva discussion'),
+              label: const Text('Nuevo tema'),
             ),
           ],
         ],

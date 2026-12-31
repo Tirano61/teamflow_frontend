@@ -185,13 +185,13 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Módulos, componentes y tags'),
+        title: const Text('Módulos, componentes y etiquetas'),
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
             Tab(text: 'Módulos'),
             Tab(text: 'Componentes'),
-            Tab(text: 'Tags'),
+            Tab(text: 'Etiquetas'),
           ],
         ),
       ),
@@ -292,7 +292,7 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
     final hint = switch (tab) {
       CatalogAdminTab.workModules => 'Buscar módulos...',
       CatalogAdminTab.components => 'Buscar componentes...',
-      CatalogAdminTab.tags => 'Buscar tags...',
+      CatalogAdminTab.tags => 'Buscar etiquetas...',
     };
 
     return TextField(
@@ -322,7 +322,7 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
                 'Seleccioná un módulo para ver sus componentes.',
               CatalogAdminTab.components =>
                 'Seleccioná un componente para ver en qué módulos participa.',
-              CatalogAdminTab.tags => 'Tags de la organización activa.',
+              CatalogAdminTab.tags => 'Etiquetas de la organización activa.',
             },
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -348,7 +348,7 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
               switch (tab) {
                 CatalogAdminTab.workModules => 'Nuevo módulo',
                 CatalogAdminTab.components => 'Nuevo componente',
-                CatalogAdminTab.tags => 'Nuevo tag',
+                CatalogAdminTab.tags => 'Nueva etiqueta',
               },
             ),
           ),
@@ -739,14 +739,14 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
 
         if (_failedCatalogs.contains(CatalogAdminTab.tags)) {
           return LoadErrorState(
-            message: 'No se pudieron cargar los tags.',
+            message: 'No se pudieron cargar las etiquetas.',
             onRetry: () => _retryCatalog(CatalogAdminTab.tags),
           );
         }
 
         if (items.isEmpty) {
           return _EmptyState(
-            message: 'Todavía no hay tags.',
+            message: 'Todavía no hay etiquetas.',
             showCreate: _canManageCatalogs,
             onCreate: _openTagDialog,
           );
@@ -930,7 +930,7 @@ class _CatalogAdminPageState extends State<CatalogAdminPage>
     final result = await showDialog<_CatalogFormResult>(
       context: context,
       builder: (_) => _CatalogFormDialog(
-        title: initial == null ? 'Nuevo tag' : 'Editar tag',
+        title: initial == null ? 'Nueva etiqueta' : 'Editar etiqueta',
         submitLabel: initial == null ? 'Crear' : 'Guardar',
         initialName: initial?.name ?? '',
         width: 420,

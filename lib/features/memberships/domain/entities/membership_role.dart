@@ -11,7 +11,7 @@
 /// el backend, que responde 403 si el rol no alcanza.
 enum MembershipRole {
   member('MEMBER', 'Miembro'),
-  developer('DEVELOPER', 'Developer'),
+  developer('DEVELOPER', 'Desarrollador'),
   admin('ADMIN', 'Administrador');
 
   const MembershipRole(this.apiValue, this.label);
@@ -40,6 +40,18 @@ enum MembershipRole {
     }
 
     return null;
+  }
+
+  /// Texto visible de [role], tal como llega del backend.
+  ///
+  /// Incluye `OWNER`, que no es un valor del enum. Un rol que este frontend no
+  /// conozca se muestra sin traducir.
+  static String labelOf(String role) {
+    if (role.trim().toUpperCase() == ownerApiValue) {
+      return 'Propietario';
+    }
+
+    return fromApiValue(role)?.label ?? role.trim();
   }
 
   /// Roles que [actorRole] puede asignar en la organizacion activa.

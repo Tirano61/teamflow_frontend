@@ -64,7 +64,7 @@ class DiscussionLoadMoreFooter extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            errorMessage ?? 'No se pudieron cargar más discussions.',
+            errorMessage ?? 'No se pudieron cargar más temas.',
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),

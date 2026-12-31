@@ -18,7 +18,7 @@ class DiscussionBoardErrorState extends StatelessWidget {
           children: [
             const Icon(Icons.error_outline_rounded),
             const SizedBox(height: AppSpacing.sm),
-            const Text('No se pudieron cargar las discussions.'),
+            const Text('No se pudieron cargar los temas.'),
             const SizedBox(height: AppSpacing.md),
             ElevatedButton.icon(
               onPressed: onRetry,

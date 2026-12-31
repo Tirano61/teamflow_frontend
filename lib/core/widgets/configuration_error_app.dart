@@ -35,7 +35,7 @@ class ConfigurationErrorApp extends StatelessWidget {
                       const Icon(Icons.settings_outlined, size: 48),
                       const SizedBox(height: 16),
                       Text(
-                        'Configuracion incompleta',
+                        'Configuración incompleta',
                         style: textTheme.headlineSmall,
                         textAlign: TextAlign.center,
                       ),

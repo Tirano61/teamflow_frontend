@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../memberships/domain/entities/membership_role.dart';
+
 /// Chip con el rol del usuario dentro de una organizacion.
 class OrganizationRoleChip extends StatelessWidget {
   const OrganizationRoleChip({super.key, required this.role});
@@ -8,7 +10,7 @@ class OrganizationRoleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = role.trim();
+    final label = MembershipRole.labelOf(role);
     if (label.isEmpty) {
       return const SizedBox.shrink();
     }

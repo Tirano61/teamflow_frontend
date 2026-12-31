@@ -184,7 +184,9 @@ class DiscussionMessageRemoteDataSourceImpl
     required String content,
   }) async {
     if (messageId.trim().isEmpty) {
-      throw const ValidationException('A message id is required to update it.');
+      throw const ValidationException(
+        'Falta el identificador del mensaje que se quiere editar.',
+      );
     }
 
     final payload = DiscussionMessageModel.forUpdate(content: content);
@@ -210,7 +212,9 @@ class DiscussionMessageRemoteDataSourceImpl
     required String messageId,
   }) async {
     if (messageId.trim().isEmpty) {
-      throw const ValidationException('A message id is required to delete it.');
+      throw const ValidationException(
+        'Falta el identificador del mensaje que se quiere eliminar.',
+      );
     }
 
     await _restClient.delete<Object?>(

@@ -184,9 +184,9 @@ class AppRouter {
           return MaterialPageRoute<void>(
             settings: settings,
             builder: (_) => const AppPlaceholderPage(
-              title: 'Discussion Detail',
+              title: 'Detalle del tema',
               description:
-                  'Falta un discussionId valido para abrir la pantalla de detalle.',
+                  'Falta un identificador de tema válido para abrir el detalle.',
             ),
           );
         }
@@ -357,7 +357,7 @@ class AppRouter {
           settings: settings,
           builder: (_) => const AppPlaceholderPage(
             title: 'TeamFlow',
-            description: 'Ruta no encontrada en la configuracion de AppRouter.',
+            description: 'Ruta no encontrada en la configuración de AppRouter.',
           ),
         );
     }

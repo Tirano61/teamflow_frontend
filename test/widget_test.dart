@@ -13,9 +13,9 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Iniciar sesion'), findsWidgets);
+    expect(find.text('Iniciar sesión'), findsWidgets);
     expect(
-      find.text('Autenticacion obligatoria para Workspace'),
+      find.text('Inicia sesión para acceder a tu espacio de trabajo'),
       findsOneWidget,
     );
   });

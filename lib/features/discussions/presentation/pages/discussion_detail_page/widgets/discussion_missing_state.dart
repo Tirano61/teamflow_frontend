@@ -15,7 +15,7 @@ class DiscussionMissingState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('No se encontraron datos para la discussion.'),
+            const Text('No se encontraron datos para el tema.'),
             const SizedBox(height: AppSpacing.sm),
             ElevatedButton(
               onPressed: onRetry,

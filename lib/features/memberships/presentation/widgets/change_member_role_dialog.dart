@@ -60,7 +60,7 @@ class _ChangeMemberRoleDialogState extends State<ChangeMemberRoleDialog> {
 
     final name = widget.member.displayName;
     final email = widget.member.email.trim();
-    final currentRoleLabel = _currentRole?.label ?? widget.member.role.trim();
+    final currentRoleLabel = MembershipRole.labelOf(widget.member.role);
     final selectedRole = _selectedRole;
 
     return AlertDialog(

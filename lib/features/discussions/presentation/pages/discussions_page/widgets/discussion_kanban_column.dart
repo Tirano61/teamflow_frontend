@@ -104,7 +104,7 @@ class DiscussionKanbanColumn extends StatelessWidget {
               child: items.isEmpty && !showFooter
                   ? Center(
                       child: Text(
-                        'Sin discussions',
+                        'Sin temas',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     )
@@ -123,7 +123,7 @@ class DiscussionKanbanColumn extends StatelessWidget {
                               onLoadMore: () => onLoadMore(status),
                               progressLabel: count == null
                                   ? null
-                                  : '${items.length} de $count cargadas',
+                                  : '${items.length} de $count cargados',
                             );
                           }
 

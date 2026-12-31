@@ -131,7 +131,7 @@ class _OrganizationSelectionViewState
     final scaffold = Scaffold(
       appBar: AppBar(
         title: Text(
-          _isSwitching && canSwitch ? 'Cambiar organizacion' : 'Organizaciones',
+          _isSwitching && canSwitch ? 'Cambiar organización' : 'Organizaciones',
         ),
         bottom: const UserContextSyncProgressBar(),
         actions: [
@@ -139,7 +139,7 @@ class _OrganizationSelectionViewState
           if (!_isSwitching) const ProfileAction(),
           if (!_isSwitching)
             IconButton(
-              tooltip: 'Cerrar sesion',
+              tooltip: 'Cerrar sesión',
               onPressed: () {
                 context.read<AuthBloc>().add(const AuthLogoutRequested());
               },
@@ -187,9 +187,9 @@ class _OrganizationSelectionViewState
                 PendingInvitationsSection(
                   invitations: pendingInvitations,
                   description: _isSwitching
-                      ? 'Al aceptar una invitacion se suma esa organizacion a '
-                            'tu lista. Tu organizacion actual no cambia.'
-                      : 'Al aceptar una invitacion se suma esa organizacion a '
+                      ? 'Al aceptar una invitación se suma esa organización a '
+                            'tu lista. Tu organización actual no cambia.'
+                      : 'Al aceptar una invitación se suma esa organización a '
                             'tu lista.',
                 ),
               ],
@@ -197,10 +197,10 @@ class _OrganizationSelectionViewState
               // Crear una organizacion no depende de cuantas tenga el usuario
               // ni del rol que tenga en la activa: el creador queda como OWNER
               // de la nueva, y eso lo decide el backend.
-              Text('Crear una organizacion', style: textTheme.titleMedium),
+              Text('Crear una organización', style: textTheme.titleMedium),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Tu organizacion actual no cambia hasta que la nueva este '
+                'Tu organización actual no cambia hasta que la nueva esté '
                 'creada y confirmada.',
                 style: textTheme.bodySmall,
               ),
@@ -231,24 +231,24 @@ class _OrganizationSelectionViewState
 
   String _headline({required bool canSwitch}) {
     if (!_isSwitching) {
-      return 'Selecciona una organizacion';
+      return 'Selecciona una organización';
     }
 
-    return canSwitch ? 'Cambia de organizacion' : 'Tus organizaciones';
+    return canSwitch ? 'Cambia de organización' : 'Tus organizaciones';
   }
 
   String _description({required bool canSwitch}) {
     if (!_isSwitching) {
       return 'Tu cuenta pertenece a varias organizaciones. '
-          'Elige con cual quieres trabajar.';
+          'Elige con cuál quieres trabajar.';
     }
 
     if (canSwitch) {
-      return 'Se abrira el Workspace de la organizacion que elijas. '
-          'La organizacion actual esta marcada.';
+      return 'Se abrirá el espacio de trabajo de la organización que elijas. '
+          'La organización actual está marcada.';
     }
 
-    return 'Por ahora trabajas en una sola organizacion, la marcada como '
+    return 'Por ahora trabajas en una sola organización, la marcada como '
         'activa.';
   }
 
@@ -325,13 +325,13 @@ class _OrganizationCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name.isEmpty ? 'Organizacion sin nombre' : name,
+                      name.isEmpty ? 'Organización sin nombre' : name,
                       style: textTheme.titleMedium,
                     ),
                     if (isActive) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        'Organizacion activa',
+                        'Organización activa',
                         style: textTheme.labelSmall?.copyWith(
                           color: colorScheme.primary,
                         ),

@@ -34,7 +34,7 @@ class IntegrationMenuPage extends StatelessWidget {
         const ActiveOrganizationAction(),
         const ProfileAction(),
         IconButton(
-          tooltip: 'Cerrar sesion',
+          tooltip: 'Cerrar sesión',
           onPressed: () {
             context.read<AuthBloc>().add(const AuthLogoutRequested());
           },
@@ -56,13 +56,13 @@ class IntegrationMenuPage extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Gestion interna de desarrollo y soporte',
+                  'Organiza el trabajo de tu equipo en un solo lugar',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 _MenuAccessCard(
                   icon: Icons.forum_outlined,
-                  title: 'Discussions',
+                  title: 'Temas',
                   subtitle: 'Errores, ideas, mejoras y consultas',
                   onTap: () =>
                       Navigator.pushNamed(context, AppRoutes.discussions),
@@ -73,10 +73,10 @@ class IntegrationMenuPage extends StatelessWidget {
                 // la organizacion (resto de roles) se abren desde adentro.
                 _MenuAccessCard(
                   icon: Icons.settings_outlined,
-                  title: 'Configuracion de organizacion',
+                  title: 'Configuración de organización',
                   subtitle: canManageOrganization
-                      ? 'General, modulos, componentes, tags y miembros'
-                      : 'Tu membresia en la organizacion',
+                      ? 'General, módulos, componentes, etiquetas y miembros'
+                      : 'Tu membresía en la organización',
                   onTap: () => Navigator.pushNamed(
                     context,
                     AppRoutes.organizationSettings,

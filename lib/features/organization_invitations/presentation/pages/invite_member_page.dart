@@ -131,7 +131,7 @@ class _UserSearchStep extends StatelessWidget {
                 onChanged: onQueryChanged,
                 decoration: const InputDecoration(
                   labelText: 'Buscar usuario',
-                  hintText: 'Nombre o email',
+                  hintText: 'Nombre o correo',
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
@@ -163,7 +163,7 @@ class _UserSearchResults extends StatelessWidget {
           message:
               'Escribe al menos '
               '${OrganizationInvitationBloc.minSearchQueryLength} caracteres '
-              'para buscar por nombre o email.',
+              'para buscar por nombre o correo.',
         );
       case InvitationUserSearchStatus.loading:
         return const Center(child: CircularProgressIndicator());
@@ -171,7 +171,7 @@ class _UserSearchResults extends StatelessWidget {
         return _SearchHint(
           icon: Icons.error_outline_rounded,
           message: state.searchErrorMessage.trim().isEmpty
-              ? 'No se pudo completar la busqueda.'
+              ? 'No se pudo completar la búsqueda.'
               : state.searchErrorMessage,
           onRetry: () => context.read<OrganizationInvitationBloc>().add(
             InvitationUserSearchQueryChanged(state.searchQuery),
@@ -253,11 +253,11 @@ class _InvitationSummaryStep extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Se invitara a', style: textTheme.bodySmall),
+          Text('Se invitará a', style: textTheme.bodySmall),
           const SizedBox(height: AppSpacing.sm),
           _RecipientCard(recipient: recipient, state: state),
           const SizedBox(height: AppSpacing.xl),
-          Text('Rol en la organizacion', style: textTheme.titleMedium),
+          Text('Rol en la organización', style: textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,
@@ -298,11 +298,11 @@ class _InvitationSummaryStep extends StatelessWidget {
                     width: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Enviar invitacion'),
+                : const Text('Enviar invitación'),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'El usuario aparecera en Miembros cuando acepte la invitacion.',
+            'El usuario aparecerá en Miembros cuando acepte la invitación.',
             style: textTheme.bodySmall,
           ),
         ],

@@ -47,7 +47,7 @@ class DiscussionMobileList extends StatelessWidget {
     if (items.isEmpty && !showFooter) {
       return Center(
         child: Text(
-          'Sin discussions en ${currentStatusLabel.toLowerCase()}.',
+          'Sin temas en ${currentStatusLabel.toLowerCase()}.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );

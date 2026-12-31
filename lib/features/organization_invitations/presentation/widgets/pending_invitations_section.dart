@@ -87,13 +87,13 @@ class PendingInvitationsSection extends StatelessWidget {
 
     switch (state.status) {
       case OrganizationInvitationStatus.success:
-        _showMessage(context, 'Invitacion aceptada.');
+        _showMessage(context, 'Invitación aceptada.');
         // El destino final (workspace, selector u onboarding) lo decide
         // el nuevo `/me/context`, no esta pantalla.
         authBloc.add(const AuthUserContextRefreshRequested());
       case OrganizationInvitationStatus.rejected:
         final rejected = state.rejectedInvitation;
-        _showMessage(context, 'Invitacion rechazada.');
+        _showMessage(context, 'Invitación rechazada.');
         if (rejected != null) {
           // Solo se aplica a la sesion en la que se confirmo el rechazo.
           authBloc.add(
@@ -173,7 +173,7 @@ class _PendingInvitationCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  name.isEmpty ? 'Organizacion sin nombre' : name,
+                  name.isEmpty ? 'Organización sin nombre' : name,
                   style: textTheme.titleMedium,
                 ),
                 if (slug.isNotEmpty) ...[
@@ -238,19 +238,19 @@ class _PendingInvitationCard extends StatelessWidget {
     final authBloc = context.read<AuthBloc>();
     final sessionId = authBloc.state.session?.sessionId ?? '';
     final name = _organizationName;
-    final target = name.isEmpty ? 'esta organizacion' : '"$name"';
+    final target = name.isEmpty ? 'esta organización' : '"$name"';
     final errorColor = Theme.of(context).colorScheme.error;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
-        title: const Text('Rechazar invitacion'),
+        title: const Text('Rechazar invitación'),
         content: Text(
-          'Vas a rechazar la invitacion a $target.\n\n'
-          'No se te agregara a la organizacion y la invitacion dejara de '
-          'estar pendiente. Si mas adelante quieres unirte, alguien de la '
-          'organizacion tendra que enviarte una invitacion nueva.',
+          'Vas a rechazar la invitación a $target.\n\n'
+          'No se te agregará a la organización y la invitación dejará de '
+          'estar pendiente. Si más adelante quieres unirte, alguien de la '
+          'organización tendrá que enviarte una invitación nueva.',
         ),
         actions: [
           TextButton(
@@ -260,7 +260,7 @@ class _PendingInvitationCard extends StatelessWidget {
           TextButton(
             style: TextButton.styleFrom(foregroundColor: errorColor),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Rechazar invitacion'),
+            child: const Text('Rechazar invitación'),
           ),
         ],
       ),

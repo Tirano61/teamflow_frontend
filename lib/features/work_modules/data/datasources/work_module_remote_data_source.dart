@@ -85,7 +85,7 @@ class WorkModuleRemoteDataSourceImpl implements WorkModuleRemoteDataSource {
     final id = model.id;
     if (id == null || id.trim().isEmpty) {
       throw const ValidationException(
-        'Se requiere un id para actualizar una WorkModule.',
+        'Falta el identificador del módulo que se quiere actualizar.',
       );
     }
 
@@ -106,7 +106,7 @@ class WorkModuleRemoteDataSourceImpl implements WorkModuleRemoteDataSource {
   }) async {
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) {
-      throw const ValidationException('Se requiere un id de WorkModule.');
+      throw const ValidationException('Falta el identificador del módulo.');
     }
 
     final response = await _restClient.patch<Object?>(
@@ -126,7 +126,7 @@ class WorkModuleRemoteDataSourceImpl implements WorkModuleRemoteDataSource {
   ) async {
     final normalizedId = workModuleId.trim();
     if (normalizedId.isEmpty) {
-      throw const ValidationException('Se requiere un id de WorkModule.');
+      throw const ValidationException('Falta el identificador del módulo.');
     }
 
     final response = await _restClient.get<Object?>(
@@ -151,7 +151,7 @@ class WorkModuleRemoteDataSourceImpl implements WorkModuleRemoteDataSource {
     final normalizedComponentId = componentId.trim();
     if (normalizedModuleId.isEmpty || normalizedComponentId.isEmpty) {
       throw const ValidationException(
-        'Se requieren workModuleId e componentId para asociar.',
+        'Faltan los identificadores del módulo y del componente para asociarlos.',
       );
     }
 
@@ -174,7 +174,7 @@ class WorkModuleRemoteDataSourceImpl implements WorkModuleRemoteDataSource {
     final normalizedComponentId = componentId.trim();
     if (normalizedModuleId.isEmpty || normalizedComponentId.isEmpty) {
       throw const ValidationException(
-        'Se requieren workModuleId e componentId para desasociar.',
+        'Faltan los identificadores del módulo y del componente para desasociarlos.',
       );
     }
 

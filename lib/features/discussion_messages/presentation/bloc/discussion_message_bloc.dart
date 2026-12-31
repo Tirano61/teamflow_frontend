@@ -367,7 +367,7 @@ class DiscussionMessageBloc
       _emitRejected(
         emit,
         event,
-        'El tipo de adjunto debe ser IMAGE, AUDIO, VIDEO o FILE.',
+        'El adjunto debe ser una imagen, un audio, un video o un archivo.',
       );
       return;
     }
@@ -377,7 +377,7 @@ class DiscussionMessageBloc
       _emitRejected(
         emit,
         event,
-        'Debes seleccionar un archivo valido para adjuntar.',
+        'Debes seleccionar un archivo válido para adjuntar.',
       );
       return;
     }

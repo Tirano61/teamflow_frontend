@@ -107,7 +107,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_isEditing ? 'Editar Discussion' : 'Nueva Discussion')),
+      appBar: AppBar(title: Text(_isEditing ? 'Editar tema' : 'Nuevo tema')),
       body: MultiBlocListener(
         listeners: [
           BlocListener<DiscussionBloc, DiscussionState>(listener: _onDiscussionStateChanged),
@@ -155,12 +155,12 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(_isEditing ? 'Actualizar Discussion' : 'Iniciar una conversacion de trabajo', style: Theme.of(context).textTheme.titleLarge),
+                                Text(_isEditing ? 'Actualizar tema' : 'Iniciar un tema de trabajo', style: Theme.of(context).textTheme.titleLarge),
                                 const SizedBox(height: AppSpacing.xs),
-                                Text(_isEditing ? 'Ajusta los datos principales sin cambiar la conversacion.' : 'Contanos el problema, idea o consulta con el contexto minimo necesario.', style: Theme.of(context).textTheme.bodySmall),
+                                Text(_isEditing ? 'Ajusta los datos principales sin cambiar la conversación.' : 'Contanos el problema, idea o consulta con el contexto mínimo necesario.', style: Theme.of(context).textTheme.bodySmall),
                                 if (_isEditing && !canEditDiscussion) ...[
                                   const SizedBox(height: AppSpacing.sm),
-                                  Text('Solo el creador de la discussion o un OWNER/ADMIN/DEVELOPER de la organizacion pueden editarla.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+                                  Text('Solo el creador del tema o un propietario, administrador o desarrollador de la organización pueden editarlo.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
                                 ],
                                 const SizedBox(height: AppSpacing.xl),
                                 _DiscussionTypeSelector(
@@ -178,14 +178,14 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
                                   enabled: canInteract,
                                   maxLength: 150,
                                   textInputAction: TextInputAction.next,
-                                  decoration: const InputDecoration(labelText: 'Titulo', hintText: 'Resumen breve de lo que esta pasando'),
+                                  decoration: const InputDecoration(labelText: 'Título', hintText: 'Resumen breve de lo que está pasando'),
                                 ),
                                 const SizedBox(height: AppSpacing.md),
-                                _OptionalEntitySelector<WorkModule>(title: 'Módulo', helperText: canEditContext ? 'No aparece el correcto? Deja este campo vacio y mencionalo en la descripcion.' : _contextLockedHelperText, catalogActionLabel: 'Administrar módulos', showCatalogAction: canManageCatalogs, enabled: canInteract && canEditContext, items: workModuleState.workModules, selectedIds: _selectedWorkModuleIds, isLoading: workModuleState.status == WorkModuleStatus.loading, errorMessage: workModuleState.status == WorkModuleStatus.error ? workModuleState.errorMessage : null, idOf: (item) => item.id, labelOf: (item) => item.name, onRetry: () => context.read<WorkModuleBloc>().add(const LoadWorkModulesEvent()), onToggle: _toggleWorkModule, onOpenCatalog: () => _openCatalog(AppRoutes.workModules, () => context.read<WorkModuleBloc>().add(const LoadWorkModulesEvent()))),
+                                _OptionalEntitySelector<WorkModule>(title: 'Módulo', helperText: canEditContext ? '¿No aparece el correcto? Deja este campo vacío y menciónalo en la descripción.' : _contextLockedHelperText, catalogActionLabel: 'Administrar módulos', showCatalogAction: canManageCatalogs, enabled: canInteract && canEditContext, items: workModuleState.workModules, selectedIds: _selectedWorkModuleIds, isLoading: workModuleState.status == WorkModuleStatus.loading, errorMessage: workModuleState.status == WorkModuleStatus.error ? workModuleState.errorMessage : null, idOf: (item) => item.id, labelOf: (item) => item.name, onRetry: () => context.read<WorkModuleBloc>().add(const LoadWorkModulesEvent()), onToggle: _toggleWorkModule, onOpenCatalog: () => _openCatalog(AppRoutes.workModules, () => context.read<WorkModuleBloc>().add(const LoadWorkModulesEvent()))),
                                 const SizedBox(height: AppSpacing.md),
-                                _OptionalEntitySelector<Component>(title: 'Componente', helperText: canEditContext ? 'No aparece el correcto? Deja este campo vacio y aclaralo en el mensaje.' : _contextLockedHelperText, catalogActionLabel: 'Administrar componentes', showCatalogAction: canManageCatalogs, enabled: canInteract && canEditContext, items: componentState.components, selectedIds: _selectedComponentIds, isLoading: componentState.status == ComponentStatus.loading, errorMessage: componentState.status == ComponentStatus.error ? componentState.errorMessage : null, idOf: (item) => item.id, labelOf: (item) => item.name, onRetry: () => context.read<ComponentBloc>().add(const LoadComponentsEvent()), onToggle: _toggleComponent, onOpenCatalog: () => _openCatalog(AppRoutes.components, () => context.read<ComponentBloc>().add(const LoadComponentsEvent()))),
+                                _OptionalEntitySelector<Component>(title: 'Componente', helperText: canEditContext ? '¿No aparece el correcto? Deja este campo vacío y acláralo en el mensaje.' : _contextLockedHelperText, catalogActionLabel: 'Administrar componentes', showCatalogAction: canManageCatalogs, enabled: canInteract && canEditContext, items: componentState.components, selectedIds: _selectedComponentIds, isLoading: componentState.status == ComponentStatus.loading, errorMessage: componentState.status == ComponentStatus.error ? componentState.errorMessage : null, idOf: (item) => item.id, labelOf: (item) => item.name, onRetry: () => context.read<ComponentBloc>().add(const LoadComponentsEvent()), onToggle: _toggleComponent, onOpenCatalog: () => _openCatalog(AppRoutes.components, () => context.read<ComponentBloc>().add(const LoadComponentsEvent()))),
                                 const SizedBox(height: AppSpacing.md),
-                                _OptionalEntitySelector<Tag>(title: 'Tag', helperText: canEditContext ? 'Podes elegir varios tags para clasificar la discussion.' : _contextLockedHelperText, catalogActionLabel: 'Administrar tags', showCatalogAction: canManageCatalogs, enabled: canInteract && canEditContext, items: _tagOptions(tagState.tags), selectedIds: _selectedTagIds, isLoading: tagState.status == TagStatus.loading || tagState.status == TagStatus.initial, errorMessage: tagState.status == TagStatus.error ? tagState.errorMessage : null, emptyCatalogText: 'Esta organizacion todavia no tiene tags.', idOf: (item) => item.id, labelOf: (item) => item.name, onRetry: () => context.read<TagBloc>().add(const LoadTagsEvent()), onToggle: _toggleTag, onOpenCatalog: () => _openCatalog(AppRoutes.tags, () => context.read<TagBloc>().add(const LoadTagsEvent()))),
+                                _OptionalEntitySelector<Tag>(title: 'Etiqueta', helperText: canEditContext ? 'Podés elegir varias etiquetas para clasificar el tema.' : _contextLockedHelperText, catalogActionLabel: 'Administrar etiquetas', showCatalogAction: canManageCatalogs, enabled: canInteract && canEditContext, items: _tagOptions(tagState.tags), selectedIds: _selectedTagIds, isLoading: tagState.status == TagStatus.loading || tagState.status == TagStatus.initial, errorMessage: tagState.status == TagStatus.error ? tagState.errorMessage : null, emptyCatalogText: 'Esta organización todavía no tiene etiquetas.', idOf: (item) => item.id, labelOf: (item) => item.name, onRetry: () => context.read<TagBloc>().add(const LoadTagsEvent()), onToggle: _toggleTag, onOpenCatalog: () => _openCatalog(AppRoutes.tags, () => context.read<TagBloc>().add(const LoadTagsEvent()))),
                                 if (!_isEditing) ...[
                                   const SizedBox(height: AppSpacing.lg),
                                   TextField(
@@ -194,7 +194,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
                                     minLines: compact ? 4 : 5,
                                     maxLines: 8,
                                     textInputAction: TextInputAction.newline,
-                                    decoration: const InputDecoration(labelText: 'Descripcion', hintText: 'Cuenta que esta pasando, que esperabas y cualquier dato util para entenderlo.'),
+                                    decoration: const InputDecoration(labelText: 'Descripción', hintText: 'Cuenta qué está pasando, qué esperabas y cualquier dato útil para entenderlo.'),
                                   ),
                                   const SizedBox(height: AppSpacing.md),
                                   _AttachmentPicker(attachments: _pendingAttachments, enabled: canInteract, onPick: _openAttachmentOptions, onRemove: _removeAttachment),
@@ -274,7 +274,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     ];
   }
 
-  static const String _contextLockedHelperText = 'Solo OWNER, ADMIN o DEVELOPER de la organizacion pueden cambiar modulos, componentes y tags de una discussion existente.';
+  static const String _contextLockedHelperText = 'Solo el propietario, los administradores y los desarrolladores de la organización pueden cambiar módulos, componentes y etiquetas de un tema existente.';
 
   /// Crear: cualquier Membership ACTIVE. Editar: el creador (comparado por
   /// id, nunca por nombre/email) o un rol de gestion. Mientras la discussion
@@ -310,7 +310,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
       return 'Reintentar adjuntos';
     }
 
-    return _isEditing ? 'Actualizar' : 'Crear discusion';
+    return _isEditing ? 'Actualizar' : 'Crear tema';
   }
 
   double? get _attachmentUploadProgress {
@@ -327,11 +327,11 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     }
 
     if (_submitFlowStage == _SubmitFlowStage.creatingDiscussion) {
-      return 'Creando Discussion...';
+      return 'Creando tema...';
     }
 
     if (_submitFlowStage == _SubmitFlowStage.updatingDiscussion) {
-      return 'Actualizando Discussion...';
+      return 'Actualizando tema...';
     }
 
     return 'Procesando...';
@@ -425,7 +425,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
       }
     } catch (_) {
       if (mounted) {
-        _showMessage('Ocurrio un error al adjuntar el archivo.');
+        _showMessage('Ocurrió un error al adjuntar el archivo.');
       }
     }
   }
@@ -477,7 +477,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
           _submitInProgress = false;
           _submitFlowStage = _SubmitFlowStage.idle;
         });
-        _showMessage('La Discussion se creo, pero no se obtuvo el ID para subir adjuntos.');
+        _showMessage('El tema se creó, pero no se obtuvo el ID para subir adjuntos.');
         return;
       }
 
@@ -528,7 +528,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     _finishSubmitWithSuccess();
   }
 
-  static const String _uncertainAttachmentMessage = 'No pudimos confirmar si el adjunto se subió. "Reintentar adjuntos" no lo duplica; si sales, queda pendiente en la discussion.';
+  static const String _uncertainAttachmentMessage = 'No pudimos confirmar si el adjunto se subió. "Reintentar adjuntos" no lo duplica; si sales, queda pendiente en el tema.';
 
   bool get _isEditing => _idController.text.trim().isNotEmpty;
 
@@ -540,7 +540,7 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
       _createdDiscussionId = null;
     });
 
-    _showMessage('Discussion guardada correctamente.');
+    _showMessage('Tema guardado correctamente.');
     // Devuelve la discussion que confirmo el backend (respuesta del POST o del
     // PATCH) para que quien abrio el editor la incorpore sin volver a pedirla.
     final saved = context.read<DiscussionBloc>().state.selectedDiscussion;
@@ -599,19 +599,19 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
 
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      _showMessage('El titulo es obligatorio.');
+      _showMessage('El título es obligatorio.');
       return;
     }
 
     if (title.length > 150) {
-      _showMessage('El titulo no puede superar los 150 caracteres.');
+      _showMessage('El título no puede superar los 150 caracteres.');
       return;
     }
 
     final isEditing = _isEditing;
     final initialMessage = _initialMessageController.text.trim();
     if (!isEditing && initialMessage.isEmpty) {
-      _showMessage('La descripcion inicial es obligatoria.');
+      _showMessage('La descripción inicial es obligatoria.');
       return;
     }
 
@@ -842,7 +842,7 @@ class _OptionalEntitySelector<T> extends StatelessWidget {
           if (emptyCatalogText != null && !isLoading && (error == null || error.isEmpty) && options.isEmpty) ...[const SizedBox(height: AppSpacing.sm), Text(emptyCatalogText!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, fontStyle: FontStyle.italic))],
           const SizedBox(height: AppSpacing.md),
           if (selectedLabels.isEmpty)
-            Text('Sin $title seleccionado.', style: Theme.of(context).textTheme.bodySmall)
+            Text('Sin selección.', style: Theme.of(context).textTheme.bodySmall)
           else
             Wrap(
               spacing: AppSpacing.sm,
@@ -985,7 +985,7 @@ class _EntitySelectionDialogState extends State<_EntitySelectionDialog> {
                     suffixIcon: _queryController.text.trim().isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Limpiar busqueda',
+                            tooltip: 'Limpiar búsqueda',
                             onPressed: () {
                               _queryController.clear();
                               setState(() {});

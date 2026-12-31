@@ -89,7 +89,7 @@ class OrganizationSettingsPage extends StatelessWidget {
         canPop: !isLeaving && !isDeleting,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Configuracion de organizacion'),
+            title: const Text('Configuración de organización'),
             actions: const [ActiveOrganizationAction()],
           ),
           body: Align(
@@ -123,7 +123,7 @@ class OrganizationSettingsPage extends StatelessWidget {
             SnackBar(
               content: Text(
                 message.isEmpty
-                    ? 'No se pudo abandonar la organizacion.'
+                    ? 'No se pudo abandonar la organización.'
                     : message,
               ),
             ),
@@ -170,7 +170,7 @@ class OrganizationSettingsPage extends StatelessWidget {
       return const _SettingsMessage(
         icon: Icons.apartment_outlined,
         message:
-            'No hay una organizacion activa. Elegi una organizacion para '
+            'No hay una organización activa. Elegí una organización para '
             'configurarla.',
       );
     }
@@ -190,10 +190,10 @@ class OrganizationSettingsPage extends StatelessWidget {
           _SettingsSection(
             title: 'General',
             description: canRename
-                ? 'Datos de la organizacion. Como propietario puedes cambiar '
-                      'el nombre; el slug no se modifica.'
-                : 'Datos de la organizacion. Solo el propietario (OWNER) puede '
-                      'cambiar el nombre; el slug no se modifica.',
+                ? 'Datos de la organización. Como propietario puedes cambiar '
+                      'el nombre; el identificador no se modifica.'
+                : 'Datos de la organización. Solo el propietario puede '
+                      'cambiar el nombre; el identificador no se modifica.',
             children: [
               if (canRename)
                 _EditableRow(
@@ -211,7 +211,7 @@ class OrganizationSettingsPage extends StatelessWidget {
                 ),
               _ReadOnlyRow(
                 icon: Icons.link_rounded,
-                label: 'Slug',
+                label: 'Identificador',
                 value: organization.slug,
               ),
             ],
@@ -220,30 +220,30 @@ class OrganizationSettingsPage extends StatelessWidget {
         if (canManageCatalogs) ...[
           const SizedBox(height: AppSpacing.xl),
           _SettingsSection(
-            title: 'Modulos, componentes y tags',
+            title: 'Módulos, componentes y etiquetas',
             description:
-                'Catalogos de la organizacion activa. Un modulo de trabajo puede '
+                'Catálogos de la organización activa. Un módulo de trabajo puede '
                 'tener varios componentes y un componente puede pertenecer a '
-                'varios modulos. La relacion se administra desde cualquiera de '
+                'varios módulos. La relación se administra desde cualquiera de '
                 'los dos lados. Desactivar no elimina: se puede reactivar.',
             children: [
               _SettingsTile(
                 icon: Icons.widgets_outlined,
-                title: 'Modulos de trabajo',
-                subtitle: 'Catalogo de modulos y sus componentes asociados',
+                title: 'Módulos de trabajo',
+                subtitle: 'Catálogo de módulos y sus componentes asociados',
                 onTap: () =>
                     Navigator.pushNamed(context, AppRoutes.workModules),
               ),
               _SettingsTile(
                 icon: Icons.donut_small_outlined,
                 title: 'Componentes',
-                subtitle: 'Catalogo de componentes y los modulos que los usan',
+                subtitle: 'Catálogo de componentes y los módulos que los usan',
                 onTap: () => Navigator.pushNamed(context, AppRoutes.components),
               ),
               _SettingsTile(
                 icon: Icons.sell_outlined,
-                title: 'Tags',
-                subtitle: 'Etiquetas de la organizacion para clasificar',
+                title: 'Etiquetas',
+                subtitle: 'Etiquetas de la organización para clasificar',
                 onTap: () => Navigator.pushNamed(context, AppRoutes.tags),
               ),
             ],
@@ -254,8 +254,8 @@ class OrganizationSettingsPage extends StatelessWidget {
           _SettingsSection(
             title: 'Miembros',
             description:
-                'Administracion de las membresias de la organizacion activa. El '
-                'directorio general sigue estando fuera de la configuracion: es '
+                'Administración de las membresías de la organización activa. El '
+                'directorio general sigue estando fuera de la configuración: es '
                 'informativo para todos los miembros.',
             children: [
               _SettingsTile(
@@ -271,14 +271,14 @@ class OrganizationSettingsPage extends StatelessWidget {
                 icon: Icons.person_add_alt_1_outlined,
                 title: 'Invitar miembro',
                 subtitle:
-                    'Buscar un usuario registrado y enviarle una invitacion',
+                    'Buscar un usuario registrado y enviarle una invitación',
                 onTap: () => InviteMemberAction.openInviteFlow(context),
               ),
               _SettingsTile(
                 icon: Icons.outgoing_mail,
                 title: 'Invitaciones enviadas',
                 subtitle:
-                    'Estado de las invitaciones y cancelacion de pendientes',
+                    'Estado de las invitaciones y cancelación de pendientes',
                 onTap: () => Navigator.pushNamed(
                   context,
                   AppRoutes.organizationInvitations,
@@ -332,7 +332,7 @@ class _OrganizationHeaderCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name.isEmpty ? 'Organizacion sin nombre' : name,
+                    name.isEmpty ? 'Organización sin nombre' : name,
                     style: textTheme.titleMedium,
                   ),
                   if (slug.isNotEmpty) ...[
@@ -544,13 +544,13 @@ class _DangerZoneSection extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         Text(
           canDelete
-              ? 'Accion irreversible. Eliminar afecta a toda la organizacion y '
+              ? 'Acción irreversible. Eliminar afecta a toda la organización y '
                     'a todos sus miembros. Como propietario no puedes '
-                    'abandonarla: para eso primero tendrias que transferir la '
+                    'abandonarla: para eso primero tendrías que transferir la '
                     'propiedad.'
-              : 'Abandonar afecta solo a tu membresia: la organizacion y sus '
+              : 'Abandonar afecta solo a tu membresía: la organización y sus '
                     'datos siguen existiendo. Solo el propietario puede '
-                    'eliminar la organizacion.',
+                    'eliminar la organización.',
           style: textTheme.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
@@ -590,13 +590,13 @@ class _LeaveOrganizationTile extends StatelessWidget {
       enabled: !isBusy,
       leading: Icon(Icons.logout_rounded, color: colorScheme.error),
       title: Text(
-        'Abandonar organizacion',
+        'Abandonar organización',
         style: TextStyle(color: isBusy ? null : colorScheme.error),
       ),
       subtitle: Text(
         leaveStatus == LeaveOrganizationStatus.success
             ? 'Actualizando tus organizaciones...'
-            : 'Pierdes el acceso a esta organizacion. La organizacion y sus '
+            : 'Pierdes el acceso a esta organización. La organización y sus '
                   'datos no se eliminan.',
       ),
       trailing: isBusy
@@ -613,7 +613,7 @@ class _LeaveOrganizationTile extends StatelessWidget {
   Future<void> _confirmAndLeave(BuildContext context) async {
     final bloc = context.read<MembershipBloc>();
     final name = organizationName.trim();
-    final target = name.isEmpty ? 'esta organizacion' : name;
+    final target = name.isEmpty ? 'esta organización' : name;
     final errorColor = Theme.of(context).colorScheme.error;
 
     final confirmed = await showDialog<bool>(
@@ -621,14 +621,14 @@ class _LeaveOrganizationTile extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         title: Text(
-          name.isEmpty ? 'Abandonar organizacion' : 'Abandonar $name',
+          name.isEmpty ? 'Abandonar organización' : 'Abandonar $name',
         ),
         content: Text(
           'Vas a abandonar $target.\n\n'
-          'Perderas el acceso a ella y dejara de aparecer entre tus '
-          'organizaciones. La organizacion y sus datos no se eliminan.\n\n'
-          'Solo podras volver si alguien de la organizacion te envia una '
-          'nueva invitacion.',
+          'Perderás el acceso a ella y dejará de aparecer entre tus '
+          'organizaciones. La organización y sus datos no se eliminan.\n\n'
+          'Solo podrás volver si alguien de la organización te envía una '
+          'nueva invitación.',
         ),
         actions: [
           TextButton(
@@ -638,7 +638,7 @@ class _LeaveOrganizationTile extends StatelessWidget {
           TextButton(
             style: TextButton.styleFrom(foregroundColor: errorColor),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Abandonar organizacion'),
+            child: const Text('Abandonar organización'),
           ),
         ],
       ),

@@ -19,7 +19,7 @@ class MembersEmptyState extends StatelessWidget {
             const Icon(Icons.groups_outlined),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Esta organizacion no tiene miembros para mostrar.',
+              'Esta organización no tiene miembros para mostrar.',
               style: textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),

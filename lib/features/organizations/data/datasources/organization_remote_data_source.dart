@@ -66,14 +66,14 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
 
     if (normalizedName.isEmpty) {
       throw const ValidationException(
-        'El nombre de la organizacion es obligatorio.',
+        'El nombre de la organización es obligatorio.',
       );
     }
 
     if (normalizedName.length < _minNameLength ||
         normalizedName.length > _maxNameLength) {
       throw const ValidationException(
-        'El nombre de la organizacion debe tener entre '
+        'El nombre de la organización debe tener entre '
         '$_minNameLength y $_maxNameLength caracteres.',
       );
     }
@@ -90,7 +90,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       // del nombre enviado.
       if (error.statusCode == 400) {
         throw ValidationException(
-          'El nombre de la organizacion no es valido: ${error.message}',
+          'El nombre de la organización no es válido: ${error.message}',
         );
       }
 
@@ -134,7 +134,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       // ya no existe (no revela cual). No se adivina.
       throw const PermissionDeniedException(
         'No se pudo cambiar el nombre: ya no tienes permisos de propietario en '
-        'esta organizacion o la organizacion ya no esta disponible.',
+        'esta organización o la organización ya no está disponible.',
       );
     } on HttpStatusException catch (error) {
       throw _translateRenameFailure(error);
@@ -150,7 +150,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
   DataException _translateRenameFailure(HttpStatusException error) {
     if (error.statusCode == 400) {
       return const ValidationException(
-        'El nombre no es valido. Debe tener entre '
+        'El nombre no es válido. Debe tener entre '
         '${OrganizationNameRules.minLength} y '
         '${OrganizationNameRules.maxLength} caracteres.',
       );
@@ -170,7 +170,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       return HttpStatusException(
         statusCode: error.statusCode,
         message:
-            'El servidor no pudo confirmar el cambio de nombre. Intentalo de '
+            'El servidor no pudo confirmar el cambio de nombre. Inténtalo de '
             'nuevo en unos instantes.',
       );
     }
@@ -201,7 +201,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       // distinto de OWNER: el mensaje generico del cliente HTTP habla de otro
       // caso.
       throw const PermissionDeniedException(
-        'Solo el propietario (OWNER) de la organizacion, con su membresia '
+        'Solo el propietario de la organización, con su membresía '
         'activa, puede eliminarla.',
       );
     } on HttpStatusException catch (error) {
@@ -221,7 +221,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
     final normalizedId = verificationId.trim();
     if (normalizedId.isEmpty) {
       throw const ValidationException(
-        'No hay un codigo de seguridad pendiente. Solicita uno nuevo.',
+        'No hay un código de seguridad pendiente. Solicita uno nuevo.',
       );
     }
 
@@ -230,7 +230,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
     final normalizedCode = code.trim();
     if (!_codePattern.hasMatch(normalizedCode)) {
       throw const ValidationException(
-        'El codigo tiene que tener exactamente 6 digitos.',
+        'El código tiene que tener exactamente 6 dígitos.',
       );
     }
 
@@ -248,7 +248,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       );
     } on PermissionDeniedException {
       throw const PermissionDeniedException(
-        'Ya no tienes permisos para eliminar esta organizacion.',
+        'Ya no tienes permisos para eliminar esta organización.',
       );
     } on HttpStatusException catch (error) {
       throw _translateVerifyCodeFailure(error);
@@ -271,8 +271,8 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       // activa, ya no es OWNER, autorizacion vencida o inexistente) y solo los
       // distingue por un mensaje en ingles. No se adivina cual fue.
       throw const PermissionDeniedException(
-        'No se pudo eliminar la organizacion. Puede que la autorizacion del '
-        'codigo haya vencido o que tus permisos hayan cambiado.',
+        'No se pudo eliminar la organización. Puede que la autorización del '
+        'código haya vencido o que tus permisos hayan cambiado.',
       );
     } on HttpStatusException catch (error) {
       throw _translateDeleteFailure(error);
@@ -287,20 +287,20 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
     switch (error.statusCode) {
       case 400:
         return const ValidationException(
-          'No se pudo solicitar el codigo: la solicitud no es valida.',
+          'No se pudo solicitar el código: la solicitud no es válida.',
         );
       case 429:
         return const HttpStatusException(
           statusCode: 429,
           message:
-              'Ya se solicito un codigo hace muy poco. Espera un momento antes '
+              'Ya se solicitó un código hace muy poco. Espera un momento antes '
               'de pedir otro.',
         );
       case 503:
         return const HttpStatusException(
           statusCode: 503,
           message:
-              'No pudimos enviar el email con el codigo. Intenta de nuevo en '
+              'No pudimos enviar el correo con el código. Intenta de nuevo en '
               'unos minutos.',
         );
     }
@@ -309,7 +309,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       return HttpStatusException(
         statusCode: error.statusCode,
         message:
-            'No se pudo solicitar el codigo de seguridad. Intenta de nuevo mas '
+            'No se pudo solicitar el código de seguridad. Intenta de nuevo más '
             'tarde.',
       );
     }
@@ -329,25 +329,25 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
     switch (error.statusCode) {
       case 400:
         return const ValidationException(
-          'El codigo ingresado no es correcto. Revisalo e intenta de nuevo.',
+          'El código ingresado no es correcto. Revísalo e intenta de nuevo.',
         );
       case 404:
         return const HttpStatusException(
           statusCode: 404,
-          message: 'Este codigo ya no es valido. Solicita uno nuevo.',
+          message: 'Este código ya no es válido. Solicita uno nuevo.',
         );
       case 409:
         return const HttpStatusException(
           statusCode: 409,
           message:
-              'Este codigo vencio o ya no es valido: pudo ser reemplazado por '
-              'uno mas reciente. Solicita uno nuevo.',
+              'Este código venció o ya no es válido: pudo ser reemplazado por '
+              'uno más reciente. Solicita uno nuevo.',
         );
       case 429:
         return const HttpStatusException(
           statusCode: 429,
           message:
-              'Se alcanzo el maximo de intentos para este codigo. Solicita uno '
+              'Se alcanzó el máximo de intentos para este código. Solicita uno '
               'nuevo.',
         );
     }
@@ -355,7 +355,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
     if (error.statusCode >= 500) {
       return HttpStatusException(
         statusCode: error.statusCode,
-        message: 'No se pudo verificar el codigo. Intenta de nuevo mas tarde.',
+        message: 'No se pudo verificar el código. Intenta de nuevo más tarde.',
       );
     }
 
@@ -373,7 +373,7 @@ class OrganizationRemoteDataSourceImpl implements OrganizationRemoteDataSource {
       return const HttpStatusException(
         statusCode: 409,
         message:
-            'La organizacion se modifico mientras se eliminaba y no se elimino '
+            'La organización se modificó mientras se eliminaba y no se eliminó '
             'nada. Puedes volver a intentarlo.',
       );
     }

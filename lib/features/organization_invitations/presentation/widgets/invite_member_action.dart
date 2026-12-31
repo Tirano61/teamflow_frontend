@@ -60,7 +60,7 @@ class InviteMemberAction extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('Invitacion enviada a $recipient')),
+        SnackBar(content: Text('Invitación enviada a $recipient')),
       );
   }
 }
