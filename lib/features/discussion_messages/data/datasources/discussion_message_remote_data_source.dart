@@ -168,7 +168,9 @@ class DiscussionMessageRemoteDataSourceImpl
         headers: {_idempotencyKeyHeader: idempotencyKey},
       );
     } on HttpStatusException catch (error) {
-      throw _idempotencyExceptionFrom(error) ?? error;
+      throw _idempotencyExceptionFrom(error) ??
+          _fileTooLargeExceptionFrom(error) ??
+          error;
     }
 
     return DiscussionMessageModel.fromPayload(
@@ -241,6 +243,23 @@ class DiscussionMessageRemoteDataSourceImpl
       410 => SentMessageDeletedException(error.message),
       _ => null,
     };
+  }
+
+  /// 413 de una subida, con el texto en espanol. Conserva el estado: sigue
+  /// siendo un rechazo definitivo. No nombra el maximo porque el del backend es
+  /// configurable y la respuesta no lo informa.
+  HttpStatusException? _fileTooLargeExceptionFrom(HttpStatusException error) {
+    if (error.statusCode != 413) {
+      return null;
+    }
+
+    return HttpStatusException(
+      statusCode: error.statusCode,
+      message:
+          'El servidor no aceptó el archivo porque supera el tamaño máximo '
+          'permitido.',
+      body: error.body,
+    );
   }
 
   QueryParams _buildQueryParameters({
