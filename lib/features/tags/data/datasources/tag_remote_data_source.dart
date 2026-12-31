@@ -48,7 +48,7 @@ class TagRemoteDataSourceImpl implements TagRemoteDataSource {
     final normalizedName = tag.name.trim();
     if (normalizedName.isEmpty) {
       throw const ValidationException(
-        'El nombre del Tag es obligatorio para crear.',
+        'El nombre de la etiqueta es obligatorio para crear.',
       );
     }
 
@@ -98,11 +98,13 @@ class TagRemoteDataSourceImpl implements TagRemoteDataSource {
     final name = tag.name.trim();
 
     if (id.isEmpty) {
-      throw const ValidationException('Se requiere un id para actualizar Tag.');
+      throw const ValidationException(
+        'Falta el identificador de la etiqueta que se quiere actualizar.',
+      );
     }
 
     if (name.isEmpty) {
-      throw const ValidationException('El nombre del Tag es obligatorio.');
+      throw const ValidationException('El nombre de la etiqueta es obligatorio.');
     }
 
     final response = await _restClient.patch<Object?>(
@@ -118,7 +120,7 @@ class TagRemoteDataSourceImpl implements TagRemoteDataSource {
   Future<TagModel> setTagActive({required String id, required bool active}) async {
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) {
-      throw const ValidationException('Se requiere un id de Tag.');
+      throw const ValidationException('Falta el identificador de la etiqueta.');
     }
 
     final response = await _restClient.patch<Object?>(
