@@ -73,7 +73,8 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       // generico de permisos del cliente HTTP habla de otro caso.
       throw const PermissionDeniedException(
         'No tienes permisos para administrar los miembros de esta '
-        'organizacion. Solo OWNER y ADMIN pueden hacerlo.',
+        'organización. Solo el propietario y los administradores pueden '
+        'hacerlo.',
       );
     }
   }
@@ -104,9 +105,9 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       // El 403 de este endpoint siempre son las reglas de rol: el mensaje
       // generico de permisos del cliente HTTP habla de otro caso.
       throw const PermissionDeniedException(
-        'No tienes permisos para cambiar el rol de este miembro. El OWNER no '
-        'se puede modificar y un ADMIN solo puede asignar DEVELOPER o '
-        'MEMBER.',
+        'No tienes permisos para cambiar el rol de este miembro. El propietario no '
+        'se puede modificar y un administrador solo puede asignar los roles '
+        'Desarrollador o Miembro.',
       );
     } on HttpStatusException catch (error) {
       throw _translateChangeRoleFailure(error);
@@ -123,7 +124,7 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       membershipId: membershipId,
       buildPath: ApiEndpoints.organizationMemberSuspend,
       conflictMessage:
-          'Ese miembro ya estaba suspendido: su estado cambio mientras tanto.',
+          'Ese miembro ya estaba suspendido: su estado cambió mientras tanto.',
     );
   }
 
@@ -137,7 +138,7 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       membershipId: membershipId,
       buildPath: ApiEndpoints.organizationMemberReactivate,
       conflictMessage:
-          'Ese miembro ya estaba activo: su estado cambio mientras tanto.',
+          'Ese miembro ya estaba activo: su estado cambió mientras tanto.',
     );
   }
 
@@ -159,7 +160,7 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       // membresia en la organizacion: el mensaje generico del cliente HTTP
       // habla de otro caso.
       throw const PermissionDeniedException(
-        'Ya no perteneces a esta organizacion.',
+        'Ya no perteneces a esta organización.',
       );
     } on HttpStatusException catch (error) {
       throw _translateLeaveFailure(error);
@@ -186,9 +187,9 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       // El 403 de estos endpoints son las reglas de alcance, el OWNER
       // protegido o la auto-modificacion.
       throw const PermissionDeniedException(
-        'No tienes permisos para cambiar el estado de este miembro. El OWNER '
-        'no se puede suspender, un ADMIN solo alcanza a DEVELOPER y MEMBER, y '
-        'nadie puede suspenderse a si mismo.',
+        'No tienes permisos para cambiar el estado de este miembro. El propietario '
+        'no se puede suspender, un administrador solo puede cambiar a '
+        'desarrolladores y miembros, y nadie puede suspenderse a sí mismo.',
       );
     } on HttpStatusException catch (error) {
       throw _translateChangeStatusFailure(error, conflictMessage);
@@ -204,13 +205,13 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
   DataException _translateChangeRoleFailure(HttpStatusException error) {
     if (error.statusCode == 400) {
       return const ValidationException(
-        'El rol seleccionado no es valido para esta organizacion.',
+        'El rol seleccionado no es válido para esta organización.',
       );
     }
 
     if (error.statusCode == 404) {
       return const ValidationException(
-        'Ese miembro ya no existe en esta organizacion.',
+        'Ese miembro ya no existe en esta organización.',
       );
     }
 
@@ -218,8 +219,8 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       return const HttpStatusException(
         statusCode: 409,
         message:
-            'El miembro cambio mientras tanto: su rol ya no es el que se '
-            'mostraba o dejo de estar activo.',
+            'El miembro cambió mientras tanto: su rol ya no es el que se '
+            'mostraba o dejó de estar activo.',
       );
     }
 
@@ -237,13 +238,13 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
   ) {
     if (error.statusCode == 400) {
       return const ValidationException(
-        'El miembro no tiene un id valido. Vuelve a cargar el listado.',
+        'El miembro no tiene un id válido. Vuelve a cargar el listado.',
       );
     }
 
     if (error.statusCode == 404) {
       return const ValidationException(
-        'Ese miembro ya no existe en esta organizacion.',
+        'Ese miembro ya no existe en esta organización.',
       );
     }
 
@@ -265,7 +266,7 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
   DataException _translateLeaveFailure(HttpStatusException error) {
     if (error.statusCode == 400) {
       return const ValidationException(
-        'La organizacion activa no tiene un id valido.',
+        'La organización activa no tiene un id válido.',
       );
     }
 
@@ -273,8 +274,8 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
       return const HttpStatusException(
         statusCode: 409,
         message:
-            'No se pudo abandonar la organizacion. El OWNER no puede '
-            'abandonarla sin transferir antes la propiedad, y tu membresia '
+            'No se pudo abandonar la organización. El propietario no puede '
+            'abandonarla sin transferir antes la propiedad, y tu membresía '
             'tiene que estar activa: puede que haya cambiado mientras tanto.',
       );
     }
@@ -286,7 +287,7 @@ class MembershipRemoteDataSourceImpl implements MembershipRemoteDataSource {
     final normalizedId = membershipId.trim();
     if (normalizedId.isEmpty) {
       throw const ValidationException(
-        'El miembro no tiene un id valido. Vuelve a cargar el listado.',
+        'El miembro no tiene un id válido. Vuelve a cargar el listado.',
       );
     }
 

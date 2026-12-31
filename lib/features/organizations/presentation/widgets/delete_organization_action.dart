@@ -45,15 +45,15 @@ class DeleteOrganizationTile extends StatelessWidget {
       enabled: isEnabled,
       leading: Icon(Icons.delete_forever_outlined, color: colorScheme.error),
       title: Text(
-        'Eliminar organizacion',
+        'Eliminar organización',
         style: TextStyle(color: isEnabled ? colorScheme.error : null),
       ),
       subtitle: Text(
         isRefreshing
             ? 'Actualizando tus organizaciones...'
-            : 'Elimina de forma permanente la organizacion y todos sus datos '
-                  'para todos sus miembros. Requiere un codigo enviado a tu '
-                  'email.',
+            : 'Elimina de forma permanente la organización y todos sus datos '
+                  'para todos sus miembros. Requiere un código enviado a tu '
+                  'correo.',
       ),
       trailing: isRefreshing
           ? const SizedBox(
@@ -105,9 +105,9 @@ class _DeleteOrganizationWarningDialog extends StatelessWidget {
   final String organizationName;
 
   static const List<String> _deletedItems = [
-    'Miembros y membresias de la organizacion',
+    'Miembros y membresías de la organización',
     'Invitaciones',
-    'Modulos de trabajo, componentes y tags',
+    'Módulos de trabajo, componentes y etiquetas',
     'Discusiones y sus mensajes',
     'Archivos adjuntos',
   ];
@@ -129,7 +129,7 @@ class _DeleteOrganizationWarningDialog extends StatelessWidget {
             'deshacer ni recuperar.',
           ),
           const SizedBox(height: AppSpacing.md),
-          const Text('Se eliminara, entre otros:'),
+          const Text('Se eliminará, entre otros:'),
           const SizedBox(height: AppSpacing.xs),
           for (final item in _deletedItems)
             Padding(
@@ -157,8 +157,8 @@ class _DeleteOrganizationWarningDialog extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Para continuar tendras que confirmar el nombre y un codigo que '
-            'enviaremos a tu email.',
+            'Para continuar tendrás que confirmar el nombre y un código que '
+            'enviaremos a tu correo.',
             style: textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -306,14 +306,14 @@ class _DeleteOrganizationFlowDialogState
             enableSuggestions: false,
             textInputAction: TextInputAction.done,
             decoration: InputDecoration(
-              labelText: 'Nombre de la organizacion',
+              labelText: 'Nombre de la organización',
               hintText: name,
             ),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: AppSpacing.md),
           const _HintText(
-            'Al continuar enviaremos un codigo de 6 digitos a tu email.',
+            'Al continuar enviaremos un código de 6 dígitos a tu correo.',
           ),
           _ErrorText(state.requestErrorMessage),
         ],
@@ -329,7 +329,7 @@ class _DeleteOrganizationFlowDialogState
               : null,
           child: isRequesting
               ? const _ButtonProgress()
-              : const Text('Enviar codigo'),
+              : const Text('Enviar código'),
         ),
       ],
     );
@@ -345,16 +345,16 @@ class _DeleteOrganizationFlowDialogState
     final canResendNow =
         state.canResend &&
         state.status == OrganizationDeletionStatus.awaitingCode;
-    final recipient = widget.email.isEmpty ? 'tu email' : widget.email;
+    final recipient = widget.email.isEmpty ? 'tu correo' : widget.email;
 
     return AlertDialog(
       scrollable: true,
-      title: const Text('Ingresa el codigo'),
+      title: const Text('Ingresa el código'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Enviamos un codigo de 6 digitos a $recipient.'),
+          Text('Enviamos un código de 6 dígitos a $recipient.'),
           const SizedBox(height: AppSpacing.xs),
           _HintText(
             verification == null
@@ -377,7 +377,7 @@ class _DeleteOrganizationFlowDialogState
               LengthLimitingTextInputFormatter(_codeLength),
             ],
             decoration: const InputDecoration(
-              labelText: 'Codigo de seguridad',
+              labelText: 'Código de seguridad',
               counterText: '',
             ),
             onChanged: (_) => setState(() {}),
@@ -394,12 +394,12 @@ class _DeleteOrganizationFlowDialogState
               icon: isResending
                   ? const _ButtonProgress()
                   : const Icon(Icons.refresh_rounded),
-              label: const Text('Enviar un nuevo codigo'),
+              label: const Text('Enviar un nuevo código'),
             ),
           ),
           if (!state.canResend && verification != null)
             _HintText(
-              'Podras pedir un nuevo codigo a partir de las '
+              'Podrás pedir un nuevo código a partir de las '
               '${_formatTime(verification.resendAvailableAt, withSeconds: true)}.',
             ),
         ],
@@ -417,7 +417,7 @@ class _DeleteOrganizationFlowDialogState
               : null,
           child: isVerifying
               ? const _ButtonProgress()
-              : const Text('Verificar codigo'),
+              : const Text('Verificar código'),
         ),
       ],
     );
@@ -436,18 +436,18 @@ class _DeleteOrganizationFlowDialogState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Codigo verificado.'),
+          const Text('Código verificado.'),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Esta accion no se puede deshacer. $name y todos sus datos se '
-            'eliminaran para todos sus miembros.',
+            'Esta acción no se puede deshacer. $name y todos sus datos se '
+            'eliminarán para todos sus miembros.',
           ),
           _ErrorText(state.deleteErrorMessage),
           if (isDeleting) ...[
             const SizedBox(height: AppSpacing.md),
             const LinearProgressIndicator(),
             const SizedBox(height: AppSpacing.sm),
-            const _HintText('Eliminando la organizacion...'),
+            const _HintText('Eliminando la organización...'),
           ],
         ],
       ),
@@ -474,12 +474,12 @@ class _DeleteOrganizationFlowDialogState
   /// cuando `/me/context` deja de incluir la organizacion.
   Widget _buildDeletedStep() {
     return AlertDialog(
-      title: const Text('Organizacion eliminada'),
+      title: const Text('Organización eliminada'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${widget.organizationName} se elimino definitivamente.'),
+          Text('${widget.organizationName} se eliminó definitivamente.'),
           const SizedBox(height: AppSpacing.md),
           const _RefreshingContextRow(),
         ],
@@ -508,7 +508,7 @@ class _DeleteOrganizationFlowDialogState
         children: [
           Text(
             message.isEmpty
-                ? 'No se pudo completar la eliminacion de la organizacion.'
+                ? 'No se pudo completar la eliminación de la organización.'
                 : message,
           ),
           if (isRefreshingContext) ...[

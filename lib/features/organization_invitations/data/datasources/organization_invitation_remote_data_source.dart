@@ -60,8 +60,8 @@ class OrganizationInvitationRemoteDataSourceImpl
     final normalizedToken = token.trim();
     if (normalizedToken.isEmpty) {
       throw const ValidationException(
-        'La invitacion no incluye un token valido. Vuelve a cargar tu '
-        'contexto o pide una invitacion nueva.',
+        'La invitación no incluye un token válido. Vuelve a cargar tu '
+        'contexto o pide una invitación nueva.',
       );
     }
 
@@ -73,7 +73,7 @@ class OrganizationInvitationRemoteDataSourceImpl
       // El unico 403 de este endpoint es el email que no coincide: el mensaje
       // generico de permisos del cliente HTTP no aplica aca.
       throw const PermissionDeniedException(
-        'La invitacion fue enviada a otro email. Inicia sesion con la cuenta '
+        'La invitación fue enviada a otro correo. Inicia sesión con la cuenta '
         'invitada para aceptarla.',
       );
     } on HttpStatusException catch (error) {
@@ -93,8 +93,8 @@ class OrganizationInvitationRemoteDataSourceImpl
     final normalizedToken = token.trim();
     if (normalizedToken.isEmpty) {
       throw const ValidationException(
-        'La invitacion no incluye un token valido. Actualiza tus invitaciones '
-        'e intentalo de nuevo.',
+        'La invitación no incluye un token válido. Actualiza tus invitaciones '
+        'e inténtalo de nuevo.',
       );
     }
 
@@ -116,7 +116,7 @@ class OrganizationInvitationRemoteDataSourceImpl
       // El 403 de este endpoint es siempre el destinatario: la invitacion es
       // de otro usuario (por ejemplo, despues de un cambio de cuenta).
       throw const PermissionDeniedException(
-        'Esta invitacion no esta dirigida a tu cuenta.',
+        'Esta invitación no está dirigida a tu cuenta.',
       );
     } on HttpStatusException catch (error) {
       throw _translateRejectFailure(error);
@@ -135,7 +135,7 @@ class OrganizationInvitationRemoteDataSourceImpl
     final normalizedUserId = userId.trim();
     if (normalizedUserId.isEmpty) {
       throw const ValidationException(
-        'Selecciona un usuario de la busqueda para enviar la invitacion.',
+        'Selecciona un usuario de la búsqueda para enviar la invitación.',
       );
     }
 
@@ -151,8 +151,8 @@ class OrganizationInvitationRemoteDataSourceImpl
       // El 403 de este endpoint siempre es el rol del invitante: el mensaje
       // generico de permisos del cliente HTTP habla de otro caso.
       throw const PermissionDeniedException(
-        'No tienes permisos para invitar miembros. Solo el OWNER o un ADMIN '
-        'de la organizacion pueden hacerlo.',
+        'No tienes permisos para invitar miembros. Solo el propietario o un '
+        'administrador de la organización pueden hacerlo.',
       );
     } on HttpStatusException catch (error) {
       throw _translateCreateFailure(error);
@@ -178,8 +178,8 @@ class OrganizationInvitationRemoteDataSourceImpl
       // El 403 de este endpoint siempre es el rol: el mensaje generico de
       // permisos del cliente HTTP habla de otro caso.
       throw const PermissionDeniedException(
-        'No tienes permisos para ver las invitaciones. Solo el OWNER o un '
-        'ADMIN de la organizacion pueden consultarlas.',
+        'No tienes permisos para ver las invitaciones. Solo el propietario o un '
+        'administrador de la organización pueden consultarlas.',
       );
     }
   }
@@ -194,7 +194,7 @@ class OrganizationInvitationRemoteDataSourceImpl
     final normalizedId = invitationId.trim();
     if (normalizedId.isEmpty) {
       throw const ValidationException(
-        'La invitacion no tiene un id valido. Vuelve a cargar el listado.',
+        'La invitación no tiene un id válido. Vuelve a cargar el listado.',
       );
     }
 
@@ -204,8 +204,8 @@ class OrganizationInvitationRemoteDataSourceImpl
       );
     } on PermissionDeniedException {
       throw const PermissionDeniedException(
-        'No tienes permisos para cancelar invitaciones. Solo el OWNER o un '
-        'ADMIN de la organizacion pueden hacerlo.',
+        'No tienes permisos para cancelar invitaciones. Solo el propietario o un '
+        'administrador de la organización pueden hacerlo.',
       );
     } on HttpStatusException catch (error) {
       throw _translateCancelFailure(error);
@@ -220,7 +220,7 @@ class OrganizationInvitationRemoteDataSourceImpl
   DataException _translateCancelFailure(HttpStatusException error) {
     if (error.statusCode == 404) {
       return const ValidationException(
-        'La invitacion ya no existe en esta organizacion.',
+        'La invitación ya no existe en esta organización.',
       );
     }
 
@@ -228,7 +228,7 @@ class OrganizationInvitationRemoteDataSourceImpl
       return const HttpStatusException(
         statusCode: 409,
         message:
-            'La invitacion ya no esta pendiente: fue aceptada, cancelada o '
+            'La invitación ya no está pendiente: fue aceptada, cancelada o '
             'vencio.',
       );
     }
@@ -271,7 +271,7 @@ class OrganizationInvitationRemoteDataSourceImpl
   DataException _translateAcceptFailure(HttpStatusException error) {
     if (error.statusCode == 404) {
       return const ValidationException(
-        'La invitacion ya no existe. Pide una invitacion nueva.',
+        'La invitación ya no existe. Pide una invitación nueva.',
       );
     }
 
@@ -283,18 +283,18 @@ class OrganizationInvitationRemoteDataSourceImpl
 
     if (message.contains('expired')) {
       return const ValidationException(
-        'La invitacion expiro. Pide una invitacion nueva al administrador.',
+        'La invitación expiró. Pide una invitación nueva al administrador.',
       );
     }
 
     if (message.contains('not pending')) {
       return const ValidationException(
-        'La invitacion ya fue aceptada o cancelada.',
+        'La invitación ya fue aceptada o cancelada.',
       );
     }
 
     if (message.contains('already belongs')) {
-      return const ValidationException('Ya perteneces a esta organizacion.');
+      return const ValidationException('Ya perteneces a esta organización.');
     }
 
     return error;
@@ -313,7 +313,7 @@ class OrganizationInvitationRemoteDataSourceImpl
   DataException _translateRejectFailure(HttpStatusException error) {
     if (error.statusCode == 404) {
       return const ValidationException(
-        'La invitacion ya no existe. Puede que la hayan cancelado.',
+        'La invitación ya no existe. Puede que la hayan cancelado.',
       );
     }
 
@@ -321,18 +321,18 @@ class OrganizationInvitationRemoteDataSourceImpl
       final message = error.message.toLowerCase();
 
       if (message.contains('expired')) {
-        return const ValidationException('La invitacion ya vencio.');
+        return const ValidationException('La invitación ya venció.');
       }
 
       if (message.contains('not pending')) {
         return const ValidationException(
-          'La invitacion ya no esta pendiente: fue aceptada, rechazada o '
-          'cancelada, quizas desde otro dispositivo.',
+          'La invitación ya no está pendiente: fue aceptada, rechazada o '
+          'cancelada, quizás desde otro dispositivo.',
         );
       }
 
       return const ValidationException(
-        'No se pudo rechazar la invitacion: la solicitud no es valida.',
+        'No se pudo rechazar la invitación: la solicitud no es válida.',
       );
     }
 
@@ -375,14 +375,14 @@ class OrganizationInvitationRemoteDataSourceImpl
     if (error.statusCode == 409) {
       if (message.contains('pending') || message.contains('invitation')) {
         return const ValidationException(
-          'Ese usuario ya tiene una invitacion pendiente en esta '
+          'Ese usuario ya tiene una invitación pendiente en esta '
           'organizacion.',
         );
       }
 
       return const ValidationException(
-        'Ese usuario ya pertenece a esta organizacion o ya tiene una '
-        'invitacion pendiente.',
+        'Ese usuario ya pertenece a esta organización o ya tiene una '
+        'invitación pendiente.',
       );
     }
 
@@ -395,7 +395,7 @@ class OrganizationInvitationRemoteDataSourceImpl
     }
 
     return ValidationException(
-      'Los datos de la invitacion no son validos: ${error.message}',
+      'Los datos de la invitación no son válidos: ${error.message}',
     );
   }
 }

@@ -247,9 +247,9 @@ class OrganizationDeletionBloc
       _abort(
         emit,
         deleteErrorMessage:
-            'No pudimos confirmar el resultado de la eliminacion. Estamos '
-            'actualizando tus organizaciones: si la organizacion ya no '
-            'aparece, se elimino; si sigue apareciendo, puedes volver a '
+            'No pudimos confirmar el resultado de la eliminación. Estamos '
+            'actualizando tus organizaciones: si la organización ya no '
+            'aparece, se eliminó; si sigue apareciendo, puedes volver a '
             'intentar el proceso.',
         isDeleteResultUnknown: true,
       );

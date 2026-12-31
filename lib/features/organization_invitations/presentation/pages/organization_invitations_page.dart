@@ -61,12 +61,12 @@ class _OrganizationInvitationsPageState
         listener: (context, state) {
           switch (state.cancelStatus) {
             case CancelInvitationStatus.success:
-              _showMessage(context, 'Invitacion cancelada.');
+              _showMessage(context, 'Invitación cancelada.');
             case CancelInvitationStatus.error:
               _showMessage(
                 context,
                 state.cancelErrorMessage.trim().isEmpty
-                    ? 'No se pudo cancelar la invitacion.'
+                    ? 'No se pudo cancelar la invitación.'
                     : state.cancelErrorMessage,
               );
             case CancelInvitationStatus.idle:
@@ -178,7 +178,7 @@ class _InvitationCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        name.isEmpty ? 'Invitacion sin destinatario' : name,
+                        name.isEmpty ? 'Invitación sin destinatario' : name,
                         style: textTheme.titleMedium,
                       ),
                       // El nombre ya cae al email cuando no hay usuario
@@ -190,7 +190,7 @@ class _InvitationCard extends StatelessWidget {
                       if (invitation.invitedUser == null) ...[
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          'Invitacion por email, sin usuario registrado '
+                          'Invitación por correo, sin usuario registrado '
                           'asociado.',
                           style: textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
@@ -257,7 +257,7 @@ class _InvitationCard extends StatelessWidget {
         }
 
         return [
-          _InvitationDetailLine(text: 'Vencio el ${_formatDate(expiresAt)}'),
+          _InvitationDetailLine(text: 'Venció el ${_formatDate(expiresAt)}'),
         ];
       case InvitationStatus.accepted:
         if (acceptedAt == null) {
@@ -329,12 +329,12 @@ class _CancelInvitationButton extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Cancelar invitacion'),
+        title: const Text('Cancelar invitación'),
         content: Text(
           recipient.isEmpty
-              ? 'La invitacion dejara de estar disponible para el '
+              ? 'La invitación dejará de estar disponible para el '
                     'destinatario.'
-              : 'La invitacion de $recipient dejara de estar disponible.',
+              : 'La invitación de $recipient dejará de estar disponible.',
         ),
         actions: [
           TextButton(
@@ -343,7 +343,7 @@ class _CancelInvitationButton extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Cancelar invitacion'),
+            child: const Text('Cancelar invitación'),
           ),
         ],
       ),
@@ -478,7 +478,7 @@ class _InvitationsEmptyState extends StatelessWidget {
             const Icon(Icons.mark_email_read_outlined),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Esta organizacion todavia no envio invitaciones.',
+              'Esta organización todavía no envió invitaciones.',
               style: textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),

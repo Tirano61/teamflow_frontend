@@ -79,7 +79,7 @@ class _NoOrganizationViewState extends State<_NoOrganizationView> {
           // Sin organizacion el usuario tambien administra su cuenta.
           const ProfileAction(),
           IconButton(
-            tooltip: 'Cerrar sesion',
+            tooltip: 'Cerrar sesión',
             onPressed: () {
               context.read<AuthBloc>().add(const AuthLogoutRequested());
             },
@@ -102,12 +102,12 @@ class _NoOrganizationViewState extends State<_NoOrganizationView> {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                'Todavia no perteneces a ninguna organizacion',
+                'Todavía no perteneces a ninguna organización',
                 style: textTheme.headlineSmall,
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'TeamFlow organiza las discusiones por organizacion. '
+                'TeamFlow organiza las discusiones por organización. '
                 'Necesitas pertenecer a una para acceder al espacio de trabajo.',
                 style: textTheme.bodyMedium,
               ),
@@ -118,7 +118,7 @@ class _NoOrganizationViewState extends State<_NoOrganizationView> {
                 PendingInvitationsSection(
                   invitations: pendingInvitations,
                   description:
-                      'Acepta una invitacion para entrar a una organizacion '
+                      'Acepta una invitación para entrar a una organización '
                       'existente.',
                 ),
               ],

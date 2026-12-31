@@ -34,7 +34,7 @@ class ActiveOrganizationAction extends StatelessWidget {
     }
 
     final label = organization.displayName.isEmpty
-        ? 'Organizacion'
+        ? 'Organización'
         : organization.displayName;
 
     // El nombre no puede empujar el titulo de la AppBar en pantallas chicas.
@@ -44,11 +44,11 @@ class ActiveOrganizationAction extends StatelessWidget {
     final canSwitch = state.canSwitchOrganization;
     final pendingInvitationCount = state.pendingInvitationCount;
     final baseTooltip = canSwitch
-        ? 'Cambiar organizacion'
+        ? 'Cambiar organización'
         : 'Tus organizaciones';
     final tooltip = switch (pendingInvitationCount) {
       0 => baseTooltip,
-      1 => '$baseTooltip (1 invitacion pendiente)',
+      1 => '$baseTooltip (1 invitación pendiente)',
       _ => '$baseTooltip ($pendingInvitationCount invitaciones pendientes)',
     };
 

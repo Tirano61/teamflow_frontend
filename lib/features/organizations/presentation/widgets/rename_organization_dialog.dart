@@ -123,7 +123,7 @@ class _RenameOrganizationDialogState extends State<_RenameOrganizationDialog> {
             ),
           );
         }
-        navigator.pop('Nombre de la organizacion actualizado.');
+        navigator.pop('Nombre de la organización actualizado.');
       case OrganizationRenameStatus.failure:
         switch (state.failureKind) {
           case OrganizationRenameFailureKind.permissionDenied:
@@ -290,8 +290,8 @@ class _RenameForm extends StatelessWidget {
       children: [
         if (current == null)
           Text(
-            'Ya no puedes cambiar el nombre de esta organizacion: solo el '
-            'propietario (OWNER) puede hacerlo y tu acceso cambio.',
+            'Ya no puedes cambiar el nombre de esta organización: solo el '
+            'propietario puede hacerlo y tu acceso cambió.',
             style: textTheme.bodySmall?.copyWith(color: colorScheme.error),
           )
         else ...[

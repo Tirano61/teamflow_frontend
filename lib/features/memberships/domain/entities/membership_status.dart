@@ -17,7 +17,7 @@ enum MembershipStatus {
 
   /// El propio usuario abandono voluntariamente la organizacion. Pierde el
   /// acceso y solo vuelve a `ACTIVE` aceptando una nueva invitacion.
-  left('LEFT', 'Abandono'),
+  left('LEFT', 'Abandonó'),
   unknown('', 'Desconocido');
 
   const MembershipStatus(this.apiValue, this.label);

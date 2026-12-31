@@ -46,8 +46,8 @@ class CreateOrganizationAction extends StatelessWidget {
         _showMessage(
           context,
           name.isEmpty
-              ? 'Organizacion creada.'
-              : 'Organizacion "$name" creada.',
+              ? 'Organización creada.'
+              : 'Organización "$name" creada.',
         );
         // El destino final (workspace de la organizacion nueva, selector u
         // onboarding) lo decide el `/me/context` recargado, no esta pantalla.
@@ -101,7 +101,7 @@ class _CreateOrganizationButton extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.add_business_outlined),
-          label: Text(state.isCreating ? 'Creando...' : 'Crear organizacion'),
+          label: Text(state.isCreating ? 'Creando...' : 'Crear organización'),
         );
       },
     );

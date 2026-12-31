@@ -19,7 +19,7 @@ class OrganizationNameRules {
     final name = normalize(raw);
 
     if (name.isEmpty) {
-      return 'El nombre de la organizacion es obligatorio.';
+      return 'El nombre de la organización es obligatorio.';
     }
 
     if (name.length < minLength) {
@@ -27,7 +27,7 @@ class OrganizationNameRules {
     }
 
     if (name.length > maxLength) {
-      return 'El nombre puede tener como maximo $maxLength caracteres.';
+      return 'El nombre puede tener como máximo $maxLength caracteres.';
     }
 
     return null;

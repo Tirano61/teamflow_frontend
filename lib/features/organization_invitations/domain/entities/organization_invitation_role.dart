@@ -6,7 +6,7 @@
 /// existe como opcion en este enum.
 enum OrganizationInvitationRole {
   member('MEMBER', 'Miembro'),
-  developer('DEVELOPER', 'Developer'),
+  developer('DEVELOPER', 'Desarrollador'),
   admin('ADMIN', 'Administrador');
 
   const OrganizationInvitationRole(this.apiValue, this.label);

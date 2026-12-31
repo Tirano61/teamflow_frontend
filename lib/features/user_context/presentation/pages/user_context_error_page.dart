@@ -27,7 +27,7 @@ class UserContextErrorPage extends StatelessWidget {
           // consultar aunque el contexto no haya cargado.
           const ProfileAction(),
           IconButton(
-            tooltip: 'Cerrar sesion',
+            tooltip: 'Cerrar sesión',
             onPressed: () {
               context.read<AuthBloc>().add(const AuthLogoutRequested());
             },
@@ -62,7 +62,7 @@ class UserContextErrorPage extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Tu sesion esta activa, pero falta la informacion de tus '
+                      'Tu sesión está activa, pero falta la información de tus '
                       'organizaciones para abrir el espacio de trabajo.',
                       style: textTheme.bodyMedium,
                       textAlign: TextAlign.center,

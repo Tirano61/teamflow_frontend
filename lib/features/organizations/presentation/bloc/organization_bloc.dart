@@ -33,7 +33,7 @@ class OrganizationBloc extends Bloc<OrganizationEvent, OrganizationState> {
       emit(
         state.copyWith(
           status: OrganizationStatus.error,
-          errorMessage: 'El nombre de la organizacion es obligatorio.',
+          errorMessage: 'El nombre de la organización es obligatorio.',
         ),
       );
       return;

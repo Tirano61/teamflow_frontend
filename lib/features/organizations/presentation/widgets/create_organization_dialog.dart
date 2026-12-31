@@ -45,7 +45,7 @@ class _CreateOrganizationDialogState extends State<_CreateOrganizationDialog> {
     final textTheme = Theme.of(context).textTheme;
 
     return AlertDialog(
-      title: const Text('Crear organizacion'),
+      title: const Text('Crear organización'),
       content: Form(
         key: _formKey,
         child: Column(
@@ -53,7 +53,7 @@ class _CreateOrganizationDialogState extends State<_CreateOrganizationDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Seras el propietario (OWNER) de la organizacion que crees.',
+              'Serás el propietario de la organización que crees.',
               style: textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.lg),

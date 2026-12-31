@@ -127,14 +127,14 @@ class OrganizationRenameBloc
   ) {
     switch (kind) {
       case OrganizationRenameFailureKind.uncertain:
-        return 'No pudimos confirmar si el nombre se guardo. Estamos '
+        return 'No pudimos confirmar si el nombre se guardó. Estamos '
             'actualizando tus organizaciones: revisa el nombre actual antes '
             'de volver a intentarlo.';
       case OrganizationRenameFailureKind.sessionLost:
         return '';
       case OrganizationRenameFailureKind.permissionDenied:
         if (failure is OrganizationRequiredFailure) {
-          return 'No hay una organizacion activa. Vuelve a elegir una '
+          return 'No hay una organización activa. Vuelve a elegir una '
               'organizacion.';
         }
         return failure.message;

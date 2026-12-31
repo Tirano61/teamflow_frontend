@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_spacing.dart';
 import '../../domain/entities/membership.dart';
+import '../../domain/entities/membership_role.dart';
 import '../bloc/membership_bloc.dart';
 import '../bloc/membership_event.dart';
 import '../bloc/membership_state.dart';
@@ -174,7 +175,9 @@ class _RoleGroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = group.isUnknownRole ? 'OTROS' : group.role;
+    final label = group.isUnknownRole
+        ? 'OTROS'
+        : MembershipRole.labelOf(group.role).toUpperCase();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -206,7 +209,7 @@ class _MemberTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final name = member.displayName;
-    final role = member.role.trim().toUpperCase();
+    final role = MembershipRole.labelOf(member.role);
 
     return Padding(
       padding: const EdgeInsets.symmetric(
