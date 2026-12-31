@@ -110,6 +110,7 @@ El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La a
 - Una segunda pulsacion de `Enviar` no crea otro mensaje mientras haya un envio en curso.
 - Un envio nunca se reintenta solo.
 - **Adjuntos**: usan el mismo camino; el texto del composer viaja como epigrafe y sigue las mismas reglas. A diferencia del texto, el archivo se sube al elegirlo y no queda seleccionado: si falla hay que elegirlo de nuevo. Un adjunto con resultado incierto si se conserva, en la franja de pendientes.
+- **Tamano de los adjuntos**: antes de subir, un archivo de 25 MB o mas se rechaza con un aviso que dice el maximo, sin tocar el texto ni los adjuntos ya elegidos (`DiscussionMessageRules.validateAttachmentSize`). Se controla lo que se envia: una imagen adjuntada desde el detalle se mide despues de reducirla. El backend limita cada archivo, no el conjunto, con `WORKSPACE_ATTACHMENT_MAX_FILE_SIZE_BYTES` (25 MB por defecto) y rechaza tambien el que mide justo el maximo. No informa ese valor: si se cambia, hay que cambiar `attachmentMaxBytes`. Un 413 del backend se muestra en espanol y es un rechazo definitivo.
 - **Editor**: cada adjunto es una operacion con su clave. `Reintentar adjuntos` repite la misma operacion si quedo incierta y no vuelve a subir los confirmados; si se sale, el incierto queda en la franja de la discussion. Uno que no se puede repetir (409 o 410) se saltea.
 
 ## Limitaciones conocidas

@@ -1,4 +1,5 @@
 ﻿import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -400,18 +401,30 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
 
   Future<void> _pickAttachment(_AttachmentOption option) async {
     try {
-      final selection = await FilePicker.platform.pickFiles(type: option.filePickerType, allowMultiple: false, withData: true, allowedExtensions: option.allowedExtensions);
+      // En Android cargarlo en el selector cierra la app si el archivo no entra
+      // en memoria: se lee despues de controlar el tamano.
+      final selection = await FilePicker.platform.pickFiles(type: option.filePickerType, allowMultiple: false, withData: kIsWeb, allowedExtensions: option.allowedExtensions);
 
       if (!mounted || selection == null || selection.files.isEmpty) {
         return;
       }
 
       final picked = selection.files.first;
-      final bytes = picked.bytes;
+      final sizeError = DiscussionMessageRules.validateAttachmentSize(picked.size);
+      if (sizeError != null) {
+        _showMessage(sizeError);
+        return;
+      }
+
+      final bytes = picked.bytes ?? await picked.xFile.readAsBytes();
+      if (!mounted) {
+        return;
+      }
+
       final rawName = picked.name.trim();
       final fileName = rawName.isNotEmpty ? rawName : 'attachment';
 
-      if (bytes == null || bytes.isEmpty) {
+      if (bytes.isEmpty) {
         _showMessage('No se pudo leer el archivo seleccionado.');
         return;
       }

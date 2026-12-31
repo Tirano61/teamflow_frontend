@@ -11,6 +11,7 @@ import '../../../discussion_messages/domain/entities/discussion_message.dart';
 import '../../../discussion_messages/domain/entities/pending_message_send.dart';
 import '../../../discussion_messages/domain/repositories/pending_message_send_store.dart';
 import '../../../discussion_messages/domain/usecases/send_discussion_message.dart';
+import '../../../discussion_messages/domain/validation/discussion_message_rules.dart';
 import '../../../discussions/domain/entities/discussion.dart';
 import '../../../discussions/domain/entities/discussion_filters.dart';
 import '../../../discussions/domain/entities/discussion_page.dart';
@@ -543,6 +544,11 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
       return;
     }
 
+    // La pantalla ya muestra el motivo: no se lee el archivo ni se envia.
+    if (state.pendingContentError != null) {
+      return;
+    }
+
     final discussionId = state.selectedDiscussionId?.trim();
     if (discussionId == null || discussionId.isEmpty) {
       emit(
@@ -586,6 +592,20 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
           state.copyWith(
             sendStatus: ShareIntentSendStatus.error,
             sendErrorMessage: 'No se pudo leer el archivo compartido.',
+          ),
+        );
+        return;
+      }
+
+      // El tamano pudo no conocerse al recibirlo.
+      final sizeError = DiscussionMessageRules.validateAttachmentSize(
+        bytes.length,
+      );
+      if (sizeError != null) {
+        emit(
+          state.copyWith(
+            sendStatus: ShareIntentSendStatus.error,
+            sendErrorMessage: sizeError,
           ),
         );
         return;
