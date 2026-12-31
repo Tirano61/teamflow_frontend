@@ -231,7 +231,7 @@ Future<Set<String>?> showDiscussionAssignmentsDialog({
         child: StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
-              title: const Text('Asignar developers'),
+              title: const Text('Asignar responsables'),
               content: SizedBox(
                 width: 420,
                 child: DiscussionAssignableDevelopersList(
@@ -308,7 +308,7 @@ Future<Set<String>?> showDiscussionAssignmentsSheet({
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Asignar developers',
+                      'Asignar responsables',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     const SizedBox(height: AppSpacing.sm),

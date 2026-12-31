@@ -32,7 +32,7 @@ class DiscussionBoardCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = discussion.title.trim().isEmpty
-        ? '(Sin titulo)'
+        ? '(Sin título)'
         : discussion.title.trim();
 
     return Card(

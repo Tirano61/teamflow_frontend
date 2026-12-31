@@ -114,7 +114,7 @@ class _ShareDiscussionPickerSheetState
                     decoration: InputDecoration(
                       border: const OutlineInputBorder(),
                       isDense: true,
-                      hintText: 'Filtrar las cargadas por titulo',
+                      hintText: 'Filtrar las cargadas por título',
                       prefixIcon: const Icon(Icons.filter_list),
                       suffixIcon: state.isSearchActive
                           ? IconButton(
@@ -130,7 +130,7 @@ class _ShareDiscussionPickerSheetState
                   _LoadedSummary(state: state),
                   if (_restartedFromFirstPage)
                     Text(
-                      'La lista de discusiones se actualizo desde el inicio.',
+                      'La lista de discusiones se actualizó desde el inicio.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.primary,
                       ),
@@ -168,7 +168,7 @@ class _ShareDiscussionPickerSheetState
     if (state.discussions.isEmpty) {
       return const _CenteredMessage(
         icon: Icons.forum_outlined,
-        message: 'Esta organizacion todavia no tiene discusiones.',
+        message: 'Esta organización todavía no tiene discusiones.',
       );
     }
 
@@ -283,8 +283,8 @@ class _LoadedSummary extends StatelessWidget {
     if (state.isSearchActive) {
       text = state.discussionsHasNextPage
           ? 'El filtro solo busca entre las $loaded discusiones cargadas. '
-                'Carga mas para ampliarlo.'
-          : 'El filtro busca entre las $loaded discusiones de la organizacion.';
+                'Carga más para ampliarlo.'
+          : 'El filtro busca entre las $loaded discusiones de la organización.';
     } else if (state.discussionsHasNextPage) {
       text = total != null && total > loaded
           ? '$loaded de $total discusiones cargadas'

@@ -44,7 +44,7 @@ class InMemoryPendingMessageSendStore implements PendingMessageSendStore {
     final userId = _currentUserId();
     if (userId == null || userId.isEmpty) {
       throw const SessionNotStartedException(
-        'Sesion no iniciada. Inicia sesion para continuar.',
+        'Sesión no iniciada. Inicia sesión para continuar.',
       );
     }
 

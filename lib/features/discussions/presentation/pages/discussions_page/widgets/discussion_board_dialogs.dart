@@ -83,7 +83,7 @@ Future<Set<String>?> showDiscussionBoardAssignmentsDialog({
         child: StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
-              title: const Text('Asignar developers'),
+              title: const Text('Asignar responsables'),
               content: SizedBox(
                 width: 420,
                 child: BlocBuilder<DiscussionBloc, DiscussionState>(
@@ -94,7 +94,7 @@ Future<Set<String>?> showDiscussionBoardAssignmentsDialog({
                     }
 
                     if (state.assignableDevelopers.isEmpty) {
-                      return const Text('No hay developers disponibles.');
+                      return const Text('No hay personas disponibles para asignar.');
                     }
 
                     return SingleChildScrollView(

@@ -164,7 +164,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         clearPendingContent: true,
         sendStatus: ShareIntentSendStatus.idle,
         sendErrorMessage: '',
-        infoMessage: 'Se descarto el contenido compartido al cerrar la sesion.',
+        infoMessage: 'Se descartó el contenido compartido al cerrar la sesión.',
         infoMessageVersion: nextState.infoMessageVersion + 1,
       );
     } else if (isWorkspaceReady && nextState.pendingContent != null) {
@@ -200,7 +200,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         state.copyWith(
           lastSignature: signature,
           infoMessage:
-              'El contenido compartido no es compatible con esta version.',
+              'El contenido compartido no es compatible con esta versión.',
           infoMessageVersion: state.infoMessageVersion + 1,
         ),
       );
@@ -209,7 +209,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     }
 
     final multipleFilesMessage = event.files.length > 1
-        ? 'Se recibieron ${event.files.length} archivos. Solo se procesara el primero.'
+        ? 'Se recibieron ${event.files.length} archivos. Solo se procesará el primero.'
         : '';
 
     emit(
@@ -441,7 +441,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     emit(
       state.copyWith(
         isLoadingMoreDiscussions: false,
-        infoMessage: 'La lista de discusiones se actualizo desde el inicio.',
+        infoMessage: 'La lista de discusiones se actualizó desde el inicio.',
         infoMessageVersion: state.infoMessageVersion + 1,
       ),
     );
@@ -559,7 +559,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         state.copyWith(
           sendStatus: ShareIntentSendStatus.error,
           sendErrorMessage:
-              'Solo se permiten archivos IMAGE, AUDIO, VIDEO o FILE.',
+              'Solo se permiten imágenes, audios, videos y archivos.',
         ),
       );
       return;
@@ -703,8 +703,8 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         clearSelectedDiscussion: true,
         sendErrorMessage: '',
         infoMessage: isConfirmed
-            ? 'El contenido compartido ya se habia enviado antes del cambio de organizacion.'
-            : 'No pudimos confirmar el envio del contenido compartido. Quedo pendiente en la discusion de la organizacion anterior.',
+            ? 'El contenido compartido ya se había enviado antes del cambio de organización.'
+            : 'No pudimos confirmar el envío del contenido compartido. Quedó pendiente en la discusion de la organización anterior.',
         infoMessageVersion: state.infoMessageVersion + 1,
       ),
     );

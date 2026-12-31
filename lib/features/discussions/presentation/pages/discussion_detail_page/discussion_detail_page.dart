@@ -646,7 +646,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
         final sizeMb = (uploadBytes.length / (1024 * 1024)).toStringAsFixed(1);
         _showMessage(
           'Video demasiado grande para carga web directa ($sizeMb MB). '
-          'Prueba con un video mas liviano o comprime el archivo.',
+          'Prueba con un video más liviano o comprime el archivo.',
         );
         return;
       }
@@ -666,7 +666,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       }
     } catch (_) {
       if (mounted) {
-        _showMessage('Ocurrio un error al adjuntar el archivo.');
+        _showMessage('Ocurrió un error al adjuntar el archivo.');
       }
     }
   }
@@ -1154,7 +1154,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     if (isCompactLayout(context)) {
       savedIds = await showDiscussionCatalogSelectorSheet<Tag>(
         context: context,
-        title: 'Tags',
+        title: 'Etiquetas',
         items: items,
         selectedIds: selectedIds,
         idOf: (tag) => tag.id ?? '',
@@ -1164,7 +1164,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     } else {
       savedIds = await showDiscussionCatalogSelectorDialog<Tag>(
         context: context,
-        title: 'Tags',
+        title: 'Etiquetas',
         items: items,
         selectedIds: selectedIds,
         idOf: (tag) => tag.id ?? '',

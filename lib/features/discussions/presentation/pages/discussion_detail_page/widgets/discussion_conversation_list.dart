@@ -73,7 +73,7 @@ class DiscussionConversationList extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Center(
           child: Text(
-            'No hay mensajes en esta discussion todavia.',
+            'No hay mensajes en esta discussion todavía.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),

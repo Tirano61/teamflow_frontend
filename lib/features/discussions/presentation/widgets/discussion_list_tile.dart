@@ -17,14 +17,14 @@ class DiscussionListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = discussion.title.trim().isEmpty
-        ? '(Sin titulo)'
+        ? '(Sin título)'
         : discussion.title.trim();
 
     final subtitle = [
       'Tipo: ${discussion.type.apiValue}',
       'Estado: ${discussion.status.apiValue}',
       'Módulos: ${discussion.resolvedModuleIds.length}',
-      'Components: ${discussion.resolvedComponentIds.length}',
+      'Componentes: ${discussion.resolvedComponentIds.length}',
       'Tags: ${discussion.resolvedTagIds.length}',
     ].join(' | ');
 

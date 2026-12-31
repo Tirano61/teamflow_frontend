@@ -309,7 +309,7 @@ class _ShareIntentComposePageState extends State<ShareIntentComposePage> {
       return title;
     }
 
-    return 'Sin titulo';
+    return 'Sin título';
   }
 
   bool _canSend(ShareIntentState state) {

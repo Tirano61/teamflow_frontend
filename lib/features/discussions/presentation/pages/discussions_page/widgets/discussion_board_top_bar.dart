@@ -82,7 +82,7 @@ class DiscussionBoardTopBar extends StatelessWidget {
                     // (OWNER/ADMIN/DEVELOPER) tienen discussions asignadas.
                     if (permissions.canManageDiscussions)
                       FilterChip(
-                        label: const Text('Asignadas a mi'),
+                        label: const Text('Asignadas a mí'),
                         selected:
                             viewFilter == DiscussionViewFilter.assignedToMe,
                         onSelected: (_) => onViewFilterSelected(
@@ -115,7 +115,7 @@ class DiscussionBoardTopBar extends StatelessWidget {
                     OutlinedButton.icon(
                       onPressed: onRefresh,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Refresh'),
+                      label: const Text('Actualizar'),
                     ),
                     if (totalCount != null)
                       Text(

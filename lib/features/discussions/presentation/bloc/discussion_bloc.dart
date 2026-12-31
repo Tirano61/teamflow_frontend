@@ -396,7 +396,7 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
     emit(
       state.copyWith(
         isLoadingNextPage: false,
-        operationMessage: 'El listado se actualizo desde el inicio.',
+        operationMessage: 'El listado se actualizó desde el inicio.',
       ),
     );
     add(
@@ -827,7 +827,7 @@ class DiscussionBloc extends Bloc<DiscussionEvent, DiscussionState> {
     _handleDiscussionOperationResult(
       emit: emit,
       result: result,
-      successMessage: 'Asignacion removida correctamente.',
+      successMessage: 'Asignación removida correctamente.',
       clearAssignmentOperation: true,
     );
   }
