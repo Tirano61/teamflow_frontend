@@ -16,7 +16,7 @@ class OrganizationRoleChip extends StatelessWidget {
     }
 
     return Chip(
-      label: Text(label),
+      label: Text(label.toUpperCase()),
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
