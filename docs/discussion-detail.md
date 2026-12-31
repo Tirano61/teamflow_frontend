@@ -115,7 +115,8 @@ El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La a
 ## Limitaciones conocidas
 
 - La creacion de una discussion (`POST .../discussions`, con su mensaje inicial) no tiene idempotencia en el backend: repetirla tras un resultado incierto puede duplicarla.
-- El cliente HTTP corta a los 15 segundos, tambien las subidas. Con un archivo grande y una red lenta, cada reintento vuelve a subir todo y puede quedar otra vez incierto: no duplica, pero puede no confirmarse nunca.
+- El cliente HTTP corta a los 15 segundos, salvo las subidas de archivos, que suman 1 segundo por cada 100 KB: unos 25 s con 1 MB, 1 minuto con 5 MB y 4 minutos y medio con 25 MB. El tope es de 5 minutos, porque Node corta ahi la request que no termino de recibir. Con una red mas lenta que eso, cada reintento vuelve a subir todo y puede quedar otra vez incierto: no duplica, pero puede no confirmarse nunca.
+- Durante una subida lenta el composer no deja enviar otro mensaje hasta que termina o se cumple el limite. Se puede salir de la discussion: la subida sigue.
 - Los archivos pendientes ocupan memoria hasta que se confirman o se descartan.
 - Escribir de nuevo a mano un mensaje pendiente crea otro mensaje: es otra operacion.
 - Sin conexion tambien se informa como incierto: el cliente HTTP no distingue si la request llego a salir.
