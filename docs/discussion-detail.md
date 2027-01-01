@@ -17,20 +17,28 @@ El contrato HTTP es el del backend (`teamflow_backend/docs/workspace-endpoints.m
 
 Los handlers del bloc corren en paralelo, asi que el orden de llegada no dice nada sobre la vigencia de una respuesta.
 
-- Cada carga inicial abre una **generacion** nueva. Toda lectura (carga, pagina siguiente, refresh) guarda la generacion y la discussion con las que empezo y se descarta, con exito o con error, si alguna ya no es la vigente. Cubre tanto A despues de B como una respuesta antigua de A despues de otra mas reciente de A.
+- Cada carga inicial abre una **generacion** nueva. Toda lectura (carga, pagina anterior, refresh) guarda la generacion y la discussion con las que empezo y se descarta, con exito o con error, si alguna ya no es la vigente. Cubre tanto A despues de B como una respuesta antigua de A despues de otra mas reciente de A.
 - Las **escrituras** (enviar, editar, eliminar) no se descartan en el backend, pero solo modifican la lista si su discussion sigue activa. Una que quedo atras tampoco libera ni bloquea el composer actual.
 - Las lecturas en curso anotan las escrituras que el backend confirma mientras tanto (`DiscussionMessageListRequest`) y las vuelven a aplicar sobre su respuesta: un refresh que leyo la base antes no hace desaparecer el mensaje recien enviado, no revierte una edicion ni muestra otra vez un mensaje eliminado.
 - `DiscussionBloc` aplica solo el ultimo detalle pedido (`LoadDiscussionEvent`).
 
 ## Paginas cargadas
 
-El backend pagina por posicion desde el mensaje mas antiguo: la pagina 1 trae los 50 primeros y los mensajes nuevos quedan en la ultima.
+El backend pagina por posicion desde el mensaje mas antiguo: la pagina 1 trae los 50 primeros y los mensajes nuevos quedan en la ultima. La app muestra siempre desde una pagina (`DiscussionMessagePage.page`) hasta el mensaje mas reciente, sin huecos.
 
-- El **refresh** relee todas las paginas cargadas y las reemplaza juntas, asi refleja ediciones y eliminaciones ajenas sin achicar la lista. Si ya se veia la conversacion completa, sigue hasta la ultima pagina. Si falla una pagina, no cambia nada.
-- Un mensaje posterior a lo releido (uno recien enviado, con paginas intermedias sin cargar) se conserva: la relectura no dice nada de el.
+- **Abrir** muestra los ultimos mensajes. Se pide la pagina 1 para saber cuantas hay; si no es la unica, se lee la ultima y, si no esta completa, tambien la anterior. Son un request hasta 50 mensajes, dos hasta 100 y dos o tres con mas.
+- **Subir** carga la pagina anterior al acercarse al principio. Si falla, no insiste sola: queda `Cargar anteriores`.
+- El **refresh** relee desde la pagina mas antigua que se muestra hasta el final y reemplaza todo junto, asi refleja ediciones, eliminaciones y mensajes ajenos sin achicar la lista. Si falla una pagina, no cambia nada.
+- **Eliminar** mensajes antiguos corre los siguientes hacia las paginas anteriores. Por eso cargar la anterior puede repetir alguno (se unen por `id`) pero no saltearlo, y el refresh sigue hacia atras si un mensaje que se mostraba pudo haber cambiado de pagina.
+- Un mensaje que se sumo mientras el refresh leia (al cargar los anteriores) se conserva: la relectura no dice nada de el.
 - Un refresh pedido durante otro se hace al terminar el primero.
-- **Enviar** no cambia la pagina alcanzada.
-- **Eliminar** corre un lugar a los mensajes siguientes: el proximo `Cargar mas` relee tambien las paginas anteriores para no saltearse ninguno.
+
+### Desplazamiento
+
+`DiscussionConversationList` usa dos listas que crecen en sentidos opuestos desde el borde inferior: arriba, los mensajes que habia al abrir y los anteriores; abajo, los que llegaron despues. Sumar mensajes en cualquiera de los extremos no mueve lo que se esta leyendo.
+
+- Un mensaje nuevo baja la lista solo si ya se estaba cerca del final. Enviar uno propio la baja siempre.
+- Una conversacion corta queda apoyada sobre el composer.
 
 ## Un resultado por operacion
 
@@ -136,7 +144,9 @@ El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La a
 - Los archivos pendientes ocupan memoria hasta que se confirman o se descartan.
 - Escribir de nuevo a mano un mensaje pendiente crea otro mensaje: es otra operacion.
 - Sin conexion tambien se informa como incierto: el cliente HTTP no distingue si la request llego a salir.
-- El refresh hace un request por pagina cargada, y solo sigue hasta el final si ya se veia la conversacion completa. Si quedaban paginas sin cargar, para comprobar un envio incierto puede hacer falta `Cargar mas`.
+- El refresh hace un request por pagina cargada.
+- Abrir una conversacion de mas de 100 mensajes descarta la pagina 1 que se pidio para saber cuantas hay. Evitarlo requiere que el backend permita pedir la ultima pagina directamente.
+- Si se esta leyendo mas arriba y llega un mensaje nuevo, no hay un aviso en pantalla.
 - Si se abandona la discussion con un envio en curso que falla, el fallo no se avisa en ese momento: queda en la franja de pendientes al volver a abrirla.
 - Si se sale del editor con adjuntos rechazados o todavia no enviados, esos archivos se pierden y hay que elegirlos de nuevo desde el detalle.
 - Los textos de error que no son de envios inciertos siguen siendo los del cliente HTTP o del backend.

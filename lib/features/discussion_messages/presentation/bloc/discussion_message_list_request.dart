@@ -1,7 +1,7 @@
 import '../../domain/entities/discussion_message.dart';
 import '../../domain/entities/discussion_message_page.dart';
 
-/// Lectura de mensajes en curso (carga, pagina siguiente o refresh).
+/// Lectura de mensajes en curso (carga, pagina anterior o refresh).
 ///
 /// Anota las escrituras de la misma discussion que el backend confirmo
 /// mientras la respuesta estaba pendiente: el `GET` pudo leer la base antes
