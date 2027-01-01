@@ -878,8 +878,9 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       return true;
     }
 
+    // La lista esta invertida: el final de la conversacion es el minimo.
     final position = _contentScrollController.position;
-    return (position.maxScrollExtent - position.pixels) <= 120;
+    return (position.pixels - position.minScrollExtent) <= 120;
   }
 
   void _scheduleScrollToBottom() {
@@ -889,7 +890,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       }
 
       _contentScrollController.animateTo(
-        _contentScrollController.position.maxScrollExtent,
+        _contentScrollController.position.minScrollExtent,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );

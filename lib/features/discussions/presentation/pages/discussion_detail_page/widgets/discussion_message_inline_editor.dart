@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../../../core/theme/app_spacing.dart';
 
+/// Espacio que se deja a la vista debajo del cursor: el borde del campo y los
+/// botones. Sin esto el teclado puede tapar `Guardar`.
+const double _actionsRevealExtent = 72;
+
 class DiscussionMessageInlineEditor extends StatelessWidget {
   const DiscussionMessageInlineEditor({
     required this.controller,
@@ -31,6 +35,12 @@ class DiscussionMessageInlineEditor extends StatelessWidget {
           // `readOnly` y no `enabled`: deshabilitar el campo le quita el foco y
           // lo pasa al composer, y un error de guardado lo dejaria ahi.
           readOnly: isSubmitting,
+          scrollPadding: const EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            _actionsRevealExtent,
+          ),
           decoration: const InputDecoration(
             hintText: 'Editar mensaje...',
             isDense: true,

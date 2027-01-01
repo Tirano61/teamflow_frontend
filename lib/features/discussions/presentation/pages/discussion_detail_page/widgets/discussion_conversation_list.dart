@@ -64,7 +64,7 @@ class DiscussionConversationList extends StatefulWidget {
 
 class _DiscussionConversationListState
     extends State<DiscussionConversationList> {
-  final Key _newerMessagesKey = UniqueKey();
+  final Key _olderMessagesKey = UniqueKey();
 
   /// Mensaje mas reciente cuando se mostro la conversacion. Los posteriores van
   /// en la lista de abajo.
@@ -134,12 +134,25 @@ class _DiscussionConversationListState
         // El desplazamiento 0 es el limite entre las dos listas, apoyado en el
         // borde inferior. La de arriba crece hacia arriba y la de abajo hacia
         // abajo: sumar mensajes en cualquiera no mueve lo que se esta leyendo.
+        //
+        // Es `reverse` y no `anchor: 1`: con un `anchor` distinto de 0, Flutter
+        // calcula mal a donde desplazarse para mostrar un campo enfocado y deja
+        // el editor de un mensaje tapado por el teclado.
         child: CustomScrollView(
           controller: widget.scrollController,
-          center: _newerMessagesKey,
-          anchor: 1,
+          reverse: true,
+          center: _olderMessagesKey,
           slivers: [
             SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              sliver: SliverList.builder(
+                itemCount: messages.length - olderCount,
+                itemBuilder: (context, index) =>
+                    _buildMessage(messages, olderCount + index),
+              ),
+            ),
+            SliverPadding(
+              key: _olderMessagesKey,
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.sm,
@@ -151,15 +164,6 @@ class _DiscussionConversationListState
                 itemBuilder: (context, index) => index == olderCount
                     ? _buildPreviousMessagesButton()
                     : _buildMessage(messages, olderCount - 1 - index),
-              ),
-            ),
-            SliverPadding(
-              key: _newerMessagesKey,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              sliver: SliverList.builder(
-                itemCount: messages.length - olderCount,
-                itemBuilder: (context, index) =>
-                    _buildMessage(messages, olderCount + index),
               ),
             ),
           ],
@@ -175,7 +179,7 @@ class _DiscussionConversationListState
         !_previousLoadFailed &&
         !widget.messageState.isLoadingMore &&
         widget.messageState.page.hasPrevious &&
-        metrics.extentBefore < metrics.viewportDimension) {
+        metrics.extentAfter < metrics.viewportDimension) {
       widget.onLoadPrevious();
     }
     return false;
