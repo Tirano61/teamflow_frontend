@@ -201,12 +201,14 @@ class _DiscussionConversationListState
     final currentUserId = widget.currentUserId;
     final message = messages[index];
     final previous = index > 0 ? messages[index - 1] : null;
+    final next = index + 1 < messages.length ? messages[index + 1] : null;
     final isOwnMessage =
         currentUserId != null && message.author.id == currentUserId;
 
     return DiscussionMessageItem(
       message: message,
-      isGrouped: isConsecutiveMessage(previous, message),
+      startsGroup: !isConsecutiveMessage(previous, message),
+      endsGroup: next == null || !isConsecutiveMessage(message, next),
       canEdit: isOwnMessage && message.type == DiscussionMessageType.text,
       canDelete: isOwnMessage,
       isUpdating: messageState.isUpdating &&

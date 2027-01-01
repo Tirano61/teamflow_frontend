@@ -114,24 +114,28 @@ String nameInitials(String fullName) {
   return '${parts.first.substring(0, 1).toUpperCase()}${parts.last.substring(0, 1).toUpperCase()}';
 }
 
+/// Tiempo entre dos mensajes de la misma persona desde el que el segundo abre
+/// un grupo nuevo.
+const Duration _messageGroupGap = Duration(minutes: 10);
+
+/// Indica si [current] continua el grupo de [previous]: misma persona, mismo
+/// dia en la hora del dispositivo y menos de [_messageGroupGap] entre ambos.
 bool isConsecutiveMessage(
   DiscussionMessage? previous,
   DiscussionMessage current,
 ) {
-  if (previous == null) {
+  if (previous == null || previous.author.id != current.author.id) {
     return false;
   }
 
-  if (previous.author.id != current.author.id) {
-    return false;
-  }
-
-  final previousCreatedAt = previous.createdAt;
-  final currentCreatedAt = current.createdAt;
+  final previousCreatedAt = previous.createdAt?.toLocal();
+  final currentCreatedAt = current.createdAt?.toLocal();
   if (previousCreatedAt == null || currentCreatedAt == null) {
     return true;
   }
 
-  final diffMinutes = currentCreatedAt.difference(previousCreatedAt).inMinutes;
-  return diffMinutes >= 0 && diffMinutes <= 7;
+  final gap = currentCreatedAt.difference(previousCreatedAt);
+  return !gap.isNegative &&
+      gap < _messageGroupGap &&
+      DateUtils.isSameDay(previousCreatedAt, currentCreatedAt);
 }
