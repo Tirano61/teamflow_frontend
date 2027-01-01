@@ -70,7 +70,7 @@ class HttpRestClient implements RestClient {
       path: path,
       queryParameters: queryParameters,
       isWrite: false,
-      send: (uri, headers) => _client.get(uri, headers: headers),
+      send: (uri, headers) => _getWithFreshConnection(uri, headers),
     );
   }
 
@@ -274,6 +274,29 @@ class HttpRestClient implements RestClient {
         _requestTimeout +
         Duration(seconds: fileSizeBytes ~/ _minUploadBytesPerSecond);
     return timeout < _maxUploadTimeout ? timeout : _maxUploadTimeout;
+  }
+
+  /// Repite una sola vez la lectura que salio por una conexion que el servidor
+  /// ya habia cerrado por inactividad. Puede pasar aunque las conexiones se
+  /// descarten antes (ver `createApiHttpClient`): por ejemplo, al volver a la
+  /// app despues de tenerla en segundo plano.
+  ///
+  /// Solo para GET: una escritura pudo haberse aplicado. Un [SocketException]
+  /// (servidor inaccesible, sin red) no se repite: se avisa enseguida. En Web
+  /// las conexiones y estos reintentos los maneja el navegador.
+  Future<http.Response> _getWithFreshConnection(
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
+    try {
+      return await _client.get(uri, headers: headers);
+    } on http.ClientException catch (error) {
+      if (kIsWeb || error is SocketException) {
+        rethrow;
+      }
+      _debugLog('connection closed, retrying GET once: ${error.message}');
+      return _client.get(uri, headers: headers);
+    }
   }
 
   /// Envia la request y traduce los errores de transporte.
