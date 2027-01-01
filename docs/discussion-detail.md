@@ -150,6 +150,7 @@ El backend acepta hasta **4000 caracteres** por texto (`@MaxLength(4000)`). La a
 
 - La creacion sin confirmar de una discussion vive en el editor: si se sale o se cierra la app, su clave se pierde y crearla de nuevo puede duplicarla.
 - El cliente HTTP corta a los 15 segundos, salvo las subidas de archivos, que suman 1 segundo por cada 100 KB: unos 25 s con 1 MB, 1 minuto con 5 MB y 4 minutos y medio con 25 MB. El tope es de 5 minutos, porque Node corta ahi la request que no termino de recibir. Con una red mas lenta que eso, cada reintento vuelve a subir todo y puede quedar otra vez incierto: no duplica, pero puede no confirmarse nunca.
+- Conexiones reutilizadas: fuera de Web, la app descarta a los 3 segundos las que no usa (`createApiHttpClient`), porque Node las cierra a los 5 o 6. Antes las guardaba 15 segundos y abrir un tema justo cuando el servidor cerraba mostraba "No hay conexion con el servidor". Si una lectura (GET) igual sale por una conexion cerrada, se repite una sola vez. Una escritura no se repite nunca: queda incierta. El valor tiene que ser siempre menor que el del servidor o proxy.
 - Durante una subida lenta el composer no deja enviar otro mensaje hasta que termina o se cumple el limite. Se puede salir de la discussion: la subida sigue.
 - Los archivos pendientes ocupan memoria hasta que se confirman o se descartan.
 - Escribir de nuevo a mano un mensaje pendiente crea otro mensaje: es otra operacion.
