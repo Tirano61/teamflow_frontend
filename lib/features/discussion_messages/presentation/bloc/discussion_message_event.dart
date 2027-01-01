@@ -8,27 +8,25 @@ sealed class DiscussionMessageEvent {
   final String discussionId;
 }
 
+/// Abre la conversacion por sus mensajes mas recientes.
 class LoadDiscussionMessagesEvent extends DiscussionMessageEvent {
   const LoadDiscussionMessagesEvent({
     required super.discussionId,
-    this.page = 1,
     this.limit = 50,
     this.type,
   });
 
-  final int page;
   final int limit;
   final DiscussionMessageType? type;
 }
 
-class LoadMoreDiscussionMessagesEvent extends DiscussionMessageEvent {
-  const LoadMoreDiscussionMessagesEvent({
+/// Suma la pagina anterior (mas antigua) a las que ya se muestran.
+class LoadPreviousDiscussionMessagesEvent extends DiscussionMessageEvent {
+  const LoadPreviousDiscussionMessagesEvent({
     required super.discussionId,
-    this.limit = 50,
     this.type,
   });
 
-  final int limit;
   final DiscussionMessageType? type;
 }
 

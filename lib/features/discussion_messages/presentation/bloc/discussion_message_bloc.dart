@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/foundation.dart';
@@ -33,7 +34,7 @@ class DiscussionMessageBloc
        _deleteDiscussionMessage = deleteDiscussionMessage,
        super(const DiscussionMessageState()) {
     on<LoadDiscussionMessagesEvent>(_onLoadDiscussionMessages);
-    on<LoadMoreDiscussionMessagesEvent>(_onLoadMoreDiscussionMessages);
+    on<LoadPreviousDiscussionMessagesEvent>(_onLoadPreviousDiscussionMessages);
      on<RefreshDiscussionMessagesEvent>(_onRefreshDiscussionMessages);
     on<CreateDiscussionMessageEvent>(_onCreateDiscussionMessage);
     on<CreateDiscussionAttachmentMessageEvent>(
@@ -80,10 +81,6 @@ class DiscussionMessageBloc
   /// antes del cambio que lo motivo.
   bool _refreshAgain = false;
 
-  /// Se elimino un mensaje cargado y todavia no se releyeron las paginas: los
-  /// siguientes se corrieron un lugar y la proxima pagina se saltearia uno.
-  bool _loadedPagesShifted = false;
-
   /// Envio en curso de la discussion activa. Un envio que quedo atras al
   /// cambiar de discussion no puede liberar ni bloquear el composer actual.
   DiscussionMessageEvent? _activeSend;
@@ -100,18 +97,15 @@ class DiscussionMessageBloc
     LoadDiscussionMessagesEvent event,
     Emitter<DiscussionMessageState> emit,
   ) async {
-    if (event.page == 1 &&
-        state.status == DiscussionMessageStatus.loading &&
+    if (state.status == DiscussionMessageStatus.loading &&
         state.activeDiscussionId == event.discussionId) {
       return;
     }
 
     final changesDiscussion = state.activeDiscussionId != event.discussionId;
-    final shouldReset = changesDiscussion || event.page == 1;
 
     _loadGeneration += 1;
     _refreshAgain = false;
-    _loadedPagesShifted = false;
     if (changesDiscussion) {
       _activeSend = null;
       _activeSendKey = null;
@@ -122,9 +116,7 @@ class DiscussionMessageBloc
       state.copyWith(
         status: DiscussionMessageStatus.loading,
         activeDiscussionId: event.discussionId,
-        page: shouldReset
-            ? DiscussionMessagePage.empty.copyWith(limit: event.limit)
-            : state.page,
+        page: DiscussionMessagePage.empty.copyWith(limit: event.limit),
         errorMessage: '',
         isLoadingMore: false,
         isRefreshing: false,
@@ -137,9 +129,8 @@ class DiscussionMessageBloc
     );
 
     final read = _startRead(event.discussionId);
-    final result = await _fetchPage(
+    final (result, _) = await _fetchLatest(
       read,
-      page: event.page,
       limit: event.limit,
       type: event.type,
     );
@@ -190,7 +181,6 @@ class DiscussionMessageBloc
       add(
         LoadDiscussionMessagesEvent(
           discussionId: event.discussionId,
-          page: 1,
           limit: event.limit,
           type: event.type,
         ),
@@ -207,51 +197,43 @@ class DiscussionMessageBloc
       return;
     }
 
-    // El backend pagina desde el mensaje mas antiguo: se releen todas las
-    // paginas cargadas, y si ya se veia la conversacion completa tambien las
-    // que hayan agregado los mensajes nuevos.
-    final loadedPages = state.page.page;
-    final showsEverything =
-        state.status == DiscussionMessageStatus.success &&
-        state.page.data.length >= state.page.total;
+    final shown = state.page;
+    final wasLoaded = state.status == DiscussionMessageStatus.success;
 
     emit(state.copyWith(isRefreshing: true));
 
-    final wasShifted = _loadedPagesShifted;
-    _loadedPagesShifted = false;
     final read = _startRead(event.discussionId);
-    final (result, removedWhileReading) = await _fetchLoadedPages(
-      read,
-      lastPage: loadedPages,
-      untilEnd: showsEverything,
-      limit: state.page.limit,
-      type: event.type,
-    );
+    // Se relee todo lo que se muestra, hasta el mensaje mas reciente. Si la
+    // carga inicial habia fallado, no hay paginas que releer.
+    final (result, removedWhileReading) = wasLoaded
+        ? await _fetchFromPage(
+            read,
+            firstPage: shown.page,
+            shown: shown.data,
+            limit: shown.limit,
+            type: event.type,
+          )
+        : await _fetchLatest(read, limit: shown.limit, type: event.type);
     if (!_completeRead(read)) {
       return;
     }
 
     if (result is Success<DiscussionMessagePage>) {
-      final page = _reconcileLoadedPages(
-        read,
-        result.data,
-        removedWhileReading: removedWhileReading,
-      );
-
       emit(
         state.copyWith(
           status: DiscussionMessageStatus.success,
-          // `Cargar más` pudo avanzar mientras se releian las anteriores.
-          page: state.page.page > loadedPages
-              ? page.copyWith(page: state.page.page)
-              : page,
+          page: _reconcileShownMessages(
+            read,
+            result.data,
+            shownBefore: shown.data,
+            removedWhileReading: removedWhileReading,
+          ),
           errorMessage: '',
           isRefreshing: false,
         ),
       );
     } else {
       // El refresh es silencioso: si falla se conserva lo que ya se mostraba.
-      _loadedPagesShifted = _loadedPagesShifted || wasShifted;
       emit(state.copyWith(isRefreshing: false));
     }
 
@@ -261,66 +243,52 @@ class DiscussionMessageBloc
     }
   }
 
-  Future<void> _onLoadMoreDiscussionMessages(
-    LoadMoreDiscussionMessagesEvent event,
+  Future<void> _onLoadPreviousDiscussionMessages(
+    LoadPreviousDiscussionMessagesEvent event,
     Emitter<DiscussionMessageState> emit,
   ) async {
     if (state.activeDiscussionId != event.discussionId ||
         state.status == DiscussionMessageStatus.loading ||
         state.isLoadingMore ||
-        !state.page.hasNext) {
+        !state.page.hasPrevious) {
       return;
     }
 
-    final nextPage = state.page.page + 1;
+    final previousPage = state.page.page - 1;
 
     emit(state.copyWith(isLoadingMore: true));
 
-    final wasShifted = _loadedPagesShifted;
-    _loadedPagesShifted = false;
     final read = _startRead(event.discussionId);
-    final (result, removedWhileReading) = wasShifted
-        ? await _fetchLoadedPages(
-            read,
-            lastPage: nextPage,
-            untilEnd: false,
-            limit: event.limit,
-            type: event.type,
-          )
-        : (
-            await _fetchPage(
-              read,
-              page: nextPage,
-              limit: event.limit,
-              type: event.type,
-            ),
-            false,
-          );
+    final result = await _fetchPage(
+      read,
+      page: previousPage,
+      limit: state.page.limit,
+      type: event.type,
+    );
     if (!_completeRead(read)) {
       return;
     }
 
     if (result is Success<DiscussionMessagePage>) {
-      final DiscussionMessagePage page;
-      if (wasShifted) {
-        page = _reconcileLoadedPages(
-          read,
-          result.data,
-          removedWhileReading: removedWhileReading,
-        );
-      } else {
-        final next = read.applyConfirmedChanges(result.data);
-        page = next.copyWith(
-          data: _mergeByIdAndSort(state.page.data, next.data),
-        );
-      }
+      // Si se eliminaron mensajes, los siguientes se corrieron hacia las
+      // paginas anteriores: esta puede repetir alguno, pero no saltearlo.
+      final previous = read.applyConfirmedChanges(result.data);
+      final reachedPage = min(previousPage, result.data.totalPages + 1);
 
-      emit(state.copyWith(page: page, isLoadingMore: false));
+      emit(
+        state.copyWith(
+          page: state.page.copyWith(
+            data: _mergeByIdAndSort(state.page.data, previous.data),
+            // Un refresh simultaneo pudo llegar mas atras.
+            page: min(reachedPage, state.page.page),
+          ),
+          isLoadingMore: false,
+        ),
+      );
       return;
     }
 
     if (result is FailureResult<DiscussionMessagePage>) {
-      _loadedPagesShifted = _loadedPagesShifted || wasShifted;
       emit(
         state.copyWith(
           isLoadingMore: false,
@@ -748,7 +716,6 @@ class DiscussionMessageBloc
           .where((message) => message.id != event.messageId)
           .toList(growable: false);
       final wasListed = remaining.length < state.page.data.length;
-      _loadedPagesShifted = _loadedPagesShifted || wasListed;
 
       emit(
         state.copyWith(
@@ -803,29 +770,63 @@ class DiscussionMessageBloc
     );
   }
 
-  /// Lee en orden las paginas 1 a [lastPage] (o hasta la ultima, con
-  /// [untilEnd]) y las devuelve como una sola. Si una falla, falla todo.
+  /// Lee los mensajes mas recientes: la ultima pagina y, si no esta completa,
+  /// tambien la anterior.
   ///
-  /// El segundo valor indica si se eliminaron mensajes entre una pagina y otra:
-  /// los siguientes se corrieron de lugar y alguno pudo quedar sin leer.
-  Future<(Result<DiscussionMessagePage>, bool)> _fetchLoadedPages(
+  /// El backend numera las paginas desde la mas antigua, asi que primero hay
+  /// que pedir la 1 para saber cuantas son. Si es la unica, alcanza con ella.
+  Future<(Result<DiscussionMessagePage>, bool)> _fetchLatest(
     DiscussionMessageListRequest read, {
-    required int lastPage,
-    required bool untilEnd,
     required int limit,
     required DiscussionMessageType? type,
   }) async {
+    final result = await _fetchPage(read, page: 1, limit: limit, type: type);
+    if (result is! Success<DiscussionMessagePage> ||
+        !result.data.hasNext ||
+        !_isCurrentRead(read)) {
+      return (result, false);
+    }
+
+    final oldest = result.data;
+    final isLastFull = oldest.total >= oldest.totalPages * oldest.limit;
+    return _fetchFromPage(
+      read,
+      firstPage: isLastFull ? oldest.totalPages : oldest.totalPages - 1,
+      oldestPage: oldest,
+      limit: oldest.limit,
+      type: type,
+    );
+  }
+
+  /// Lee desde [firstPage] hasta el mensaje mas reciente y lo devuelve como una
+  /// sola pagina, numerada como la mas antigua que se leyo. Si una falla, falla
+  /// todo. [oldestPage] es la pagina 1, si se acaba de leer.
+  ///
+  /// Si se eliminaron mensajes mas antiguos, algunos de [shown] pueden haber
+  /// pasado a paginas anteriores a [firstPage]: se sigue hacia atras hasta
+  /// saber si cada uno todavia existe.
+  ///
+  /// El segundo valor indica si se eliminaron mensajes entre una pagina y otra:
+  /// los siguientes se corrieron de lugar y alguno pudo quedar sin leer.
+  Future<(Result<DiscussionMessagePage>, bool)> _fetchFromPage(
+    DiscussionMessageListRequest read, {
+    required int firstPage,
+    required int limit,
+    required DiscussionMessageType? type,
+    List<DiscussionMessage> shown = const [],
+    DiscussionMessagePage? oldestPage,
+  }) async {
     final byId = <String, DiscussionMessage>{};
     var removedWhileReading = false;
-    int? previousTotal;
+    int? previousTotal = oldestPage?.total;
+    var first = firstPage;
+    var number = firstPage;
 
-    for (var number = 1; ; number++) {
-      final result = await _fetchPage(
-        read,
-        page: number,
-        limit: limit,
-        type: type,
-      );
+    while (true) {
+      final Result<DiscussionMessagePage> result =
+          number == 1 && oldestPage != null
+          ? Success<DiscussionMessagePage>(oldestPage)
+          : await _fetchPage(read, page: number, limit: limit, type: type);
       if (result is! Success<DiscussionMessagePage>) {
         return (result, removedWhileReading);
       }
@@ -839,43 +840,73 @@ class DiscussionMessageBloc
       }
       previousTotal = page.total;
 
-      final isLast = !page.hasNext || (number >= lastPage && !untilEnd);
       // Si la lectura ya no es vigente su respuesta se descarta.
-      if (isLast || !_isCurrentRead(read)) {
-        return (
-          Success<DiscussionMessagePage>(
-            page.copyWith(data: byId.values.toList(growable: false)),
-          ),
-          removedWhileReading,
-        );
+      if (_isCurrentRead(read)) {
+        final isReadingForward = number >= firstPage;
+        if (isReadingForward && page.hasNext) {
+          number += 1;
+          continue;
+        }
+        if (first > 1 && _mayHaveMovedBack(shown, byId)) {
+          first = min(first - 1, max(page.totalPages, 1));
+          number = first;
+          continue;
+        }
       }
+
+      return (
+        Success<DiscussionMessagePage>(
+          page.copyWith(
+            data: byId.values.toList(growable: false),
+            page: first,
+          ),
+        ),
+        removedWhileReading,
+      );
     }
   }
 
-  /// Reemplaza las paginas cargadas por su relectura [fresh].
+  /// No se leyo nada, o falta alguno de [shown] anterior a todo lo leido.
+  bool _mayHaveMovedBack(
+    List<DiscussionMessage> shown,
+    Map<String, DiscussionMessage> readById,
+  ) {
+    if (readById.isEmpty) {
+      return true;
+    }
+
+    final oldestRead = _sortByBackendChronology(readById.values).first;
+    return shown.any(
+      (message) =>
+          !readById.containsKey(message.id) &&
+          DiscussionMessagePage.compareByChronology(message, oldestRead) < 0,
+    );
+  }
+
+  /// Reemplaza lo que se mostraba al empezar la lectura por su relectura
+  /// [fresh].
   ///
-  /// Un mensaje que se mostraba y no vino se elimino, salvo que sea posterior
-  /// a lo releido (por ejemplo uno recien enviado, con paginas intermedias sin
-  /// cargar): de ese la relectura no dice nada y se conserva.
-  DiscussionMessagePage _reconcileLoadedPages(
+  /// Un mensaje de [shownBefore] que no vino se elimino. Uno que se sumo
+  /// mientras se leia (al cargar los anteriores) se conserva: la relectura no
+  /// dice nada de el.
+  DiscussionMessagePage _reconcileShownMessages(
     DiscussionMessageListRequest read,
     DiscussionMessagePage fresh, {
+    required List<DiscussionMessage> shownBefore,
     required bool removedWhileReading,
   }) {
-    final freshIds = {for (final message in fresh.data) message.id};
-    final sorted = _sortByBackendChronology(fresh.data);
-    final kept = state.page.data.where((message) {
-      if (freshIds.contains(message.id)) {
-        return false;
-      }
-      return removedWhileReading ||
-          (fresh.hasNext &&
-              sorted.isNotEmpty &&
-              _compareByBackendChronology(message, sorted.last) > 0);
-    }).toList(growable: false);
+    final shownIds = {for (final message in shownBefore) message.id};
+    final kept = state.page.data
+        .where(
+          (message) => removedWhileReading || !shownIds.contains(message.id),
+        )
+        .toList(growable: false);
 
     final page = read.applyConfirmedChanges(fresh);
-    return page.copyWith(data: _mergeByIdAndSort(kept, page.data));
+    return page.copyWith(
+      data: _mergeByIdAndSort(kept, page.data),
+      page: min(state.page.page, page.page),
+    );
   }
 
   bool _isCurrentRead(DiscussionMessageListRequest read) {
@@ -951,27 +982,9 @@ class DiscussionMessageBloc
     Iterable<DiscussionMessage> source,
   ) {
     final list = List<DiscussionMessage>.from(source);
-    list.sort(_compareByBackendChronology);
+    list.sort(DiscussionMessagePage.compareByChronology);
 
     return List<DiscussionMessage>.unmodifiable(list);
-  }
-
-  int _compareByBackendChronology(DiscussionMessage a, DiscussionMessage b) {
-    final aDate = a.createdAt;
-    final bDate = b.createdAt;
-
-    if (aDate != null && bDate != null) {
-      final dateComparison = aDate.compareTo(bDate);
-      if (dateComparison != 0) {
-        return dateComparison;
-      }
-    } else if (aDate == null && bDate != null) {
-      return -1;
-    } else if (aDate != null && bDate == null) {
-      return 1;
-    }
-
-    return a.id.compareTo(b.id);
   }
 
   @override
