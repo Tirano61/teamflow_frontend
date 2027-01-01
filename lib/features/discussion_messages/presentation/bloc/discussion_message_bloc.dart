@@ -788,11 +788,23 @@ class DiscussionMessageBloc
     }
 
     final oldest = result.data;
-    final isLastFull = oldest.total >= oldest.totalPages * oldest.limit;
+    final lastPage = oldest.totalPages;
+    final isLastFull = oldest.total >= lastPage * oldest.limit;
+    final firstPage = isLastFull ? lastPage : lastPage - 1;
+
+    // Juntas, para no sumar otra espera al abrir la conversacion.
+    final numbers = [
+      for (var number = max(firstPage, 2); number <= lastPage; number++) number,
+    ];
+    final pages = await Future.wait([
+      for (final number in numbers)
+        _fetchPage(read, page: number, limit: oldest.limit, type: type),
+    ]);
+
     return _fetchFromPage(
       read,
-      firstPage: isLastFull ? oldest.totalPages : oldest.totalPages - 1,
-      oldestPage: oldest,
+      firstPage: firstPage,
+      alreadyRead: {1: result, ...Map.fromIterables(numbers, pages)},
       limit: oldest.limit,
       type: type,
     );
@@ -800,7 +812,7 @@ class DiscussionMessageBloc
 
   /// Lee desde [firstPage] hasta el mensaje mas reciente y lo devuelve como una
   /// sola pagina, numerada como la mas antigua que se leyo. Si una falla, falla
-  /// todo. [oldestPage] es la pagina 1, si se acaba de leer.
+  /// todo. [alreadyRead] son las que se acaban de leer, por numero.
   ///
   /// Si se eliminaron mensajes mas antiguos, algunos de [shown] pueden haber
   /// pasado a paginas anteriores a [firstPage]: se sigue hacia atras hasta
@@ -814,19 +826,18 @@ class DiscussionMessageBloc
     required int limit,
     required DiscussionMessageType? type,
     List<DiscussionMessage> shown = const [],
-    DiscussionMessagePage? oldestPage,
+    Map<int, Result<DiscussionMessagePage>> alreadyRead = const {},
   }) async {
     final byId = <String, DiscussionMessage>{};
     var removedWhileReading = false;
-    int? previousTotal = oldestPage?.total;
+    int? previousTotal;
     var first = firstPage;
     var number = firstPage;
 
     while (true) {
-      final Result<DiscussionMessagePage> result =
-          number == 1 && oldestPage != null
-          ? Success<DiscussionMessagePage>(oldestPage)
-          : await _fetchPage(read, page: number, limit: limit, type: type);
+      final result =
+          alreadyRead[number] ??
+          await _fetchPage(read, page: number, limit: limit, type: type);
       if (result is! Success<DiscussionMessagePage>) {
         return (result, removedWhileReading);
       }

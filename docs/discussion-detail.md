@@ -26,7 +26,7 @@ Los handlers del bloc corren en paralelo, asi que el orden de llegada no dice na
 
 El backend pagina por posicion desde el mensaje mas antiguo: la pagina 1 trae los 50 primeros y los mensajes nuevos quedan en la ultima. La app muestra siempre desde una pagina (`DiscussionMessagePage.page`) hasta el mensaje mas reciente, sin huecos.
 
-- **Abrir** muestra los ultimos mensajes. Se pide la pagina 1 para saber cuantas hay; si no es la unica, se lee la ultima y, si no esta completa, tambien la anterior. Son un request hasta 50 mensajes, dos hasta 100 y dos o tres con mas.
+- **Abrir** muestra los ultimos mensajes. Se pide la pagina 1 para saber cuantas hay; si no es la unica, se lee la ultima y, si no esta completa, tambien la anterior. Estas dos se piden juntas: abrir cuesta una espera hasta 50 mensajes y dos con mas.
 - **Subir** carga la pagina anterior al acercarse al principio. Si falla, no insiste sola: queda `Cargar anteriores`.
 - El **refresh** relee desde la pagina mas antigua que se muestra hasta el final y reemplaza todo junto, asi refleja ediciones, eliminaciones y mensajes ajenos sin achicar la lista. Si falla una pagina, no cambia nada.
 - **Eliminar** mensajes antiguos corre los siguientes hacia las paginas anteriores. Por eso cargar la anterior puede repetir alguno (se unen por `id`) pero no saltearlo, y el refresh sigue hacia atras si un mensaje que se mostraba pudo haber cambiado de pagina.
