@@ -57,7 +57,7 @@ Unread accent (independent from status):
 
 Rule: semantic colors are accent colors (chips, small bars, icons, indicators). Cards keep neutral surfaces.
 
-## Message UI Rule (future implementation)
+## Message UI Rule
 
 Discussion messages must NOT look like WhatsApp bubbles.
 
@@ -67,7 +67,8 @@ Use a Slack/Discord style conversation structure:
 - Avatar + username + timestamp header.
 - Message content below.
 - Attachments integrated in message flow.
-- Consecutive message compaction.
+- Consecutive messages from the same person share one neutral bubble (`surface`): avatar, name and timestamp appear once. Own messages are not aligned or colored differently.
+- A new bubble starts when someone else writes, after 10 minutes without messages, or when the local day changes.
 - Subtle hover on web.
 
 ## Discussion Card Rule (future implementation)

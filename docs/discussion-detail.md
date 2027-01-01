@@ -40,6 +40,14 @@ El backend pagina por posicion desde el mensaje mas antiguo: la pagina 1 trae lo
 - Un mensaje nuevo baja la lista solo si ya se estaba cerca del final. Enviar uno propio la baja siempre.
 - Una conversacion corta queda apoyada sobre el composer.
 
+### Mensajes agrupados
+
+Los mensajes seguidos de una misma persona comparten una burbuja, con el avatar, el nombre y la fecha una sola vez. El grupo se corta cuando escribe otra persona, cuando pasan 10 minutos o mas entre un mensaje y el siguiente, o al cambiar el dia en la hora del dispositivo (`isConsecutiveMessage`).
+
+- El grupo se calcula al dibujar, mirando el mensaje anterior y el siguiente: se rearma solo al recibir, eliminar o cargar anteriores.
+- Cada mensaje sigue siendo un elemento propio de la lista y dibuja su tramo de la burbuja. Un grupo puede quedar repartido entre las dos listas del desplazamiento, asi que no conviene juntarlo en un solo widget.
+- El alto de un mensaje no depende de si es el ultimo del grupo: que llegue otro no mueve lo que se esta leyendo.
+
 ## Un resultado por operacion
 
 `status` y `errorMessage` describen unicamente la **carga inicial**. Cada operacion publica su propio `DiscussionMessageOperationResult`, con el evento que la inicio y uno de estos resultados:
