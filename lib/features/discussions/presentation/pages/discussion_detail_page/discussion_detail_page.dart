@@ -46,6 +46,11 @@ import 'widgets/discussion_detail_header.dart';
 import 'widgets/discussion_missing_state.dart';
 import 'widgets/discussion_pending_sends.dart';
 
+/// Alto minimo para mostrar el composer mientras se edita un mensaje. Con menos,
+/// como en una tablet horizontal con el teclado abierto, el editor no entra
+/// entre el encabezado y el composer. El borrador se conserva.
+const double _minHeightToEditWithComposer = 400;
+
 class DiscussionDetailPage extends StatefulWidget {
   const DiscussionDetailPage({
     required this.discussionId,
@@ -194,39 +199,65 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
           listener: _onNotificationSilentSyncRequested,
         ),
       ],
-      child: Column(
-        children: [
-          Expanded(
-            child: BlocBuilder<DiscussionBloc, DiscussionState>(
-              builder: (context, discussionState) {
-                final discussion =
-                    resolveDiscussion(discussionState, widget.discussionId);
+      child: LayoutBuilder(
+        builder: (context, constraints) => _buildSections(
+          showComposer: _editingMessageId == null ||
+              constraints.maxHeight >= _minHeightToEditWithComposer,
+        ),
+      ),
+    );
 
-                return BlocBuilder<DiscussionMessageBloc, DiscussionMessageState>(
-                  builder: (context, messageState) {
-                    if (discussionState.status == DiscussionStatus.loading &&
-                        discussion == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
+    if (widget.embedded) {
+      return content;
+    }
 
-                    if (discussion == null) {
-                      return DiscussionMissingState(
-                        onRetry: () {
-                          _loadDiscussion();
-                          _loadMessages();
-                        },
-                      );
-                    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Detalle del tema'),
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+      ),
+      body: content,
+    );
+  }
 
-                    return _buildDetailContent(
-                      discussion: discussion,
-                      messageState: messageState,
+  Widget _buildSections({required bool showComposer}) {
+    return Column(
+      children: [
+        Expanded(
+          child: BlocBuilder<DiscussionBloc, DiscussionState>(
+            builder: (context, discussionState) {
+              final discussion =
+                  resolveDiscussion(discussionState, widget.discussionId);
+
+              return BlocBuilder<DiscussionMessageBloc, DiscussionMessageState>(
+                builder: (context, messageState) {
+                  if (discussionState.status == DiscussionStatus.loading &&
+                      discussion == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  if (discussion == null) {
+                    return DiscussionMissingState(
+                      onRetry: () {
+                        _loadDiscussion();
+                        _loadMessages();
+                      },
                     );
-                  },
-                );
-              },
-            ),
+                  }
+
+                  return _buildDetailContent(
+                    discussion: discussion,
+                    messageState: messageState,
+                  );
+                },
+              );
+            },
           ),
+        ),
+        if (showComposer) ...[
           BlocSelector<DiscussionMessageBloc, DiscussionMessageState, List<PendingMessageSend>>(
             selector: (state) => state.activeDiscussionId == widget.discussionId
                 ? state.pendingSends
@@ -247,22 +278,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
             onSend: _sendMessage,
           ),
         ],
-      ),
-    );
-
-    if (widget.embedded) {
-      return content;
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detalle del tema'),
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-      ),
-      body: content,
+      ],
     );
   }
 
@@ -878,8 +894,9 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       return true;
     }
 
+    // La lista esta invertida: el final de la conversacion es el minimo.
     final position = _contentScrollController.position;
-    return (position.maxScrollExtent - position.pixels) <= 120;
+    return (position.pixels - position.minScrollExtent) <= 120;
   }
 
   void _scheduleScrollToBottom() {
@@ -889,7 +906,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       }
 
       _contentScrollController.animateTo(
-        _contentScrollController.position.maxScrollExtent,
+        _contentScrollController.position.minScrollExtent,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
       );
