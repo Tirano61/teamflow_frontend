@@ -39,6 +39,8 @@ El backend pagina por posicion desde el mensaje mas antiguo: la pagina 1 trae lo
 
 - Un mensaje nuevo baja la lista solo si ya se estaba cerca del final. Enviar uno propio la baja siempre.
 - Una conversacion corta queda apoyada sobre el composer.
+- La lista usa `reverse: true`, asi que el final de la conversacion es `minScrollExtent`. No reemplazarlo por `anchor: 1`: con un `anchor` distinto de 0 Flutter calcula mal a donde desplazarse para mostrar el campo enfocado.
+- Al editar un mensaje, la lista se desplaza para dejar el cursor y los botones por encima del teclado. Si queda poco alto, como en una tablet horizontal, el composer se oculta hasta que se cierra el teclado o la edicion; su borrador se conserva.
 
 ### Mensajes agrupados
 
