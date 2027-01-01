@@ -77,7 +77,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   DiscussionMessageOperationResult? _lastHandledResult;
   String? _markAsReadRequestedForDiscussionId;
   bool _routeObserverSubscribed = false;
-  int _lastKnownMessageCount = 0;
+  String? _lastKnownNewestMessageId;
   NotificationBloc? _notificationBloc;
   String? _hoveredMessageId;
 
@@ -92,7 +92,6 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   @override
   void initState() {
     super.initState();
-    _lastKnownMessageCount = 0;
     // Con el panel del tablero el bloc sobrevive a esta pagina: su ultimo
     // resultado puede ser de una discussion anterior.
     _messageBloc = context.read<DiscussionMessageBloc>();
@@ -128,7 +127,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
 
     _setActiveDiscussionId(widget.discussionId);
     _markAsReadRequestedForDiscussionId = null;
-    _lastKnownMessageCount = 0;
+    _lastKnownNewestMessageId = null;
     _pendingSend = null;
     _pendingEdit = null;
     _closeInlineEditor();
@@ -306,6 +305,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
           child: Stack(
             children: [
               DiscussionConversationList(
+                key: ValueKey(messageState.activeDiscussionId),
                 messageState: messageState,
                 currentUserId: currentUserId,
                 scrollController: _contentScrollController,
@@ -316,7 +316,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
                 isSubmittingEdit: _submittingEdit,
                 onMessageHoverChanged: _setMessageHover,
                 onRetryLoad: _loadMessages,
-                onLoadMore: _loadMoreMessages,
+                onLoadPrevious: _loadPreviousMessages,
                 onEditMessage: _startInlineEdit,
                 onDeleteMessage: _confirmDeleteMessage,
                 onCancelEdit: _cancelInlineEdit,
@@ -466,11 +466,10 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     context.read<DiscussionBloc>().add(MarkDiscussionAsReadEvent(widget.discussionId));
   }
 
-  void _loadMessages({int page = 1}) {
+  void _loadMessages() {
     context.read<DiscussionMessageBloc>().add(
       LoadDiscussionMessagesEvent(
         discussionId: widget.discussionId,
-        page: page,
         limit: 50,
       ),
     );
@@ -508,18 +507,9 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     _loadDiscussion();
   }
 
-  void _loadMoreMessages() {
-    final bloc = context.read<DiscussionMessageBloc>();
-    final state = bloc.state;
-    if (state.isLoadingMore || !state.page.hasNext) {
-      return;
-    }
-
-    bloc.add(
-      LoadMoreDiscussionMessagesEvent(
-        discussionId: widget.discussionId,
-        limit: state.page.limit,
-      ),
+  void _loadPreviousMessages() {
+    context.read<DiscussionMessageBloc>().add(
+      LoadPreviousDiscussionMessagesEvent(discussionId: widget.discussionId),
     );
   }
 
@@ -772,9 +762,15 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       return;
     }
 
-    final hasNewMessages = state.messages.length > _lastKnownMessageCount;
-    final shouldAutoScrollForIncoming = hasNewMessages && _isNearBottomBeforeUpdate();
-    _lastKnownMessageCount = state.messages.length;
+    // Cargar los anteriores tambien agranda la lista, pero no cambia el ultimo.
+    final newestMessageId = state.messages.isEmpty
+        ? null
+        : state.messages.last.id;
+    final shouldAutoScrollForIncoming =
+        newestMessageId != null &&
+        newestMessageId != _lastKnownNewestMessageId &&
+        _isNearBottomBeforeUpdate();
+    _lastKnownNewestMessageId = newestMessageId;
 
     final result = state.operationResult;
     if (result != null && !identical(result, _lastHandledResult)) {
@@ -782,7 +778,7 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
       _onOperationFinished(result);
     }
 
-    if (shouldAutoScrollForIncoming && !state.isLoadingMore) {
+    if (shouldAutoScrollForIncoming) {
       _scheduleScrollToBottom();
     }
   }

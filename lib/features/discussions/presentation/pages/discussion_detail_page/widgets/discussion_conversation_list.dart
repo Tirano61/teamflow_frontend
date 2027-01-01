@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../../../core/theme/app_spacing.dart';
 import '../../../../../../core/widgets/load_error_state.dart';
 import '../../../../../discussion_messages/domain/entities/discussion_message.dart';
+import '../../../../../discussion_messages/domain/entities/discussion_message_page.dart';
 import '../../../../../discussion_messages/presentation/bloc/discussion_message_state.dart';
 import '../discussion_detail_helpers.dart';
 import 'discussion_message_body.dart';
@@ -14,7 +15,11 @@ typedef DiscussionMessageHoverChanged = void Function(
   bool hovering,
 );
 
-class DiscussionConversationList extends StatelessWidget {
+/// Mensajes de un tema, del mas antiguo al mas reciente. Se abre en el mas
+/// reciente y pide los anteriores al acercarse al principio.
+///
+/// Necesita una `key` por discussion: recuerda desde que mensaje se abrio.
+class DiscussionConversationList extends StatefulWidget {
   const DiscussionConversationList({
     required this.messageState,
     required this.currentUserId,
@@ -26,7 +31,7 @@ class DiscussionConversationList extends StatelessWidget {
     required this.isSubmittingEdit,
     required this.onMessageHoverChanged,
     required this.onRetryLoad,
-    required this.onLoadMore,
+    required this.onLoadPrevious,
     required this.onEditMessage,
     required this.onDeleteMessage,
     required this.onCancelEdit,
@@ -45,7 +50,7 @@ class DiscussionConversationList extends StatelessWidget {
   final bool isSubmittingEdit;
   final DiscussionMessageHoverChanged onMessageHoverChanged;
   final VoidCallback onRetryLoad;
-  final VoidCallback onLoadMore;
+  final VoidCallback onLoadPrevious;
   final ValueChanged<DiscussionMessage> onEditMessage;
   final ValueChanged<DiscussionMessage> onDeleteMessage;
   final VoidCallback onCancelEdit;
@@ -53,7 +58,41 @@ class DiscussionConversationList extends StatelessWidget {
   final DiscussionAttachmentOpener onOpenAttachment;
 
   @override
+  State<DiscussionConversationList> createState() =>
+      _DiscussionConversationListState();
+}
+
+class _DiscussionConversationListState
+    extends State<DiscussionConversationList> {
+  final Key _newerMessagesKey = UniqueKey();
+
+  /// Mensaje mas reciente cuando se mostro la conversacion. Los posteriores van
+  /// en la lista de abajo.
+  DiscussionMessage? _anchorMessage;
+
+  /// Fallo la ultima carga de anteriores: solo se repite con el boton, para no
+  /// insistir con cada desplazamiento.
+  bool _previousLoadFailed = false;
+
+  @override
+  void didUpdateWidget(covariant DiscussionConversationList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previousState = oldWidget.messageState;
+    final currentState = widget.messageState;
+
+    if (currentState.messages.isEmpty) {
+      _anchorMessage = null;
+    }
+    if (currentState.page.page != previousState.page.page) {
+      _previousLoadFailed = false;
+    } else if (previousState.isLoadingMore && !currentState.isLoadingMore) {
+      _previousLoadFailed = true;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final messageState = widget.messageState;
     if (messageState.status == DiscussionMessageStatus.loading &&
         messageState.messages.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -64,7 +103,7 @@ class DiscussionConversationList extends StatelessWidget {
         messageState.status == DiscussionMessageStatus.error) {
       return LoadErrorState(
         message: 'No se pudieron cargar los mensajes.',
-        onRetry: onRetryLoad,
+        onRetry: widget.onRetryLoad,
       );
     }
 
@@ -80,58 +119,111 @@ class DiscussionConversationList extends StatelessWidget {
       );
     }
 
-    return ListView.builder(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        AppSpacing.md,
-      ),
-      itemCount: messages.length + (messageState.page.hasNext ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (messageState.page.hasNext && index == messages.length) {
-          return Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.md),
-            child: Align(
-              alignment: Alignment.center,
-              child: OutlinedButton(
-                onPressed: messageState.isLoadingMore ? null : onLoadMore,
-                child: Text(
-                  messageState.isLoadingMore ? 'Cargando...' : 'Cargar más',
-                ),
+    final anchorMessage = _anchorMessage ??= messages.last;
+    final newerStart = messages.indexWhere(
+      (message) =>
+          DiscussionMessagePage.compareByChronology(message, anchorMessage) > 0,
+    );
+    final olderCount = newerStart < 0 ? messages.length : newerStart;
+    final hasPrevious = messageState.page.hasPrevious;
+
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: _onScroll,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        // El desplazamiento 0 es el limite entre las dos listas, apoyado en el
+        // borde inferior. La de arriba crece hacia arriba y la de abajo hacia
+        // abajo: sumar mensajes en cualquiera no mueve lo que se esta leyendo.
+        child: CustomScrollView(
+          controller: widget.scrollController,
+          center: _newerMessagesKey,
+          anchor: 1,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                0,
+              ),
+              sliver: SliverList.builder(
+                itemCount: olderCount + (hasPrevious ? 1 : 0),
+                itemBuilder: (context, index) => index == olderCount
+                    ? _buildPreviousMessagesButton()
+                    : _buildMessage(messages, olderCount - 1 - index),
               ),
             ),
-          );
-        }
+            SliverPadding(
+              key: _newerMessagesKey,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              sliver: SliverList.builder(
+                itemCount: messages.length - olderCount,
+                itemBuilder: (context, index) =>
+                    _buildMessage(messages, olderCount + index),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-        final message = messages[index];
-        final previous = index > 0 ? messages[index - 1] : null;
-        final isOwnMessage =
-            currentUserId != null && message.author.id == currentUserId;
+  bool _onScroll(ScrollUpdateNotification notification) {
+    final metrics = notification.metrics;
+    if (notification.depth == 0 &&
+        metrics.axis == Axis.vertical &&
+        !_previousLoadFailed &&
+        !widget.messageState.isLoadingMore &&
+        widget.messageState.page.hasPrevious &&
+        metrics.extentBefore < metrics.viewportDimension) {
+      widget.onLoadPrevious();
+    }
+    return false;
+  }
 
-        return DiscussionMessageItem(
-          message: message,
-          isGrouped: isConsecutiveMessage(previous, message),
-          canEdit: isOwnMessage && message.type == DiscussionMessageType.text,
-          canDelete: isOwnMessage,
-          isUpdating: messageState.isUpdating &&
-              messageState.updatingMessageId == message.id,
-          isDeleting: messageState.deletingMessageId == message.id,
-          isHovered: hoveredMessageId == message.id,
-          isEditing: editingMessageId == message.id,
-          editingController: editingController,
-          editingFocusNode: editingFocusNode,
-          isSubmittingEdit: isSubmittingEdit,
-          onHoverChanged: (hovering) =>
-              onMessageHoverChanged(message.id, hovering),
-          onEdit: () => onEditMessage(message),
-          onDelete: () => onDeleteMessage(message),
-          onCancelEdit: onCancelEdit,
-          onSaveEdit: () => onSaveEdit(message),
-          onOpenAttachment: onOpenAttachment,
-        );
-      },
+  Widget _buildPreviousMessagesButton() {
+    final isLoading = widget.messageState.isLoadingMore;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Align(
+        alignment: Alignment.center,
+        child: OutlinedButton(
+          onPressed: isLoading ? null : widget.onLoadPrevious,
+          child: Text(isLoading ? 'Cargando...' : 'Cargar anteriores'),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessage(List<DiscussionMessage> messages, int index) {
+    final messageState = widget.messageState;
+    final currentUserId = widget.currentUserId;
+    final message = messages[index];
+    final previous = index > 0 ? messages[index - 1] : null;
+    final isOwnMessage =
+        currentUserId != null && message.author.id == currentUserId;
+
+    return DiscussionMessageItem(
+      message: message,
+      isGrouped: isConsecutiveMessage(previous, message),
+      canEdit: isOwnMessage && message.type == DiscussionMessageType.text,
+      canDelete: isOwnMessage,
+      isUpdating: messageState.isUpdating &&
+          messageState.updatingMessageId == message.id,
+      isDeleting: messageState.deletingMessageId == message.id,
+      isHovered: widget.hoveredMessageId == message.id,
+      isEditing: widget.editingMessageId == message.id,
+      editingController: widget.editingController,
+      editingFocusNode: widget.editingFocusNode,
+      isSubmittingEdit: widget.isSubmittingEdit,
+      onHoverChanged: (hovering) =>
+          widget.onMessageHoverChanged(message.id, hovering),
+      onEdit: () => widget.onEditMessage(message),
+      onDelete: () => widget.onDeleteMessage(message),
+      onCancelEdit: widget.onCancelEdit,
+      onSaveEdit: () => widget.onSaveEdit(message),
+      onOpenAttachment: widget.onOpenAttachment,
     );
   }
 }
