@@ -64,6 +64,7 @@ Todos salen de `ApiEndpoints` a traves de los casos de uso existentes (`GetDiscu
 - Un archivo de 25 MB o mas no se puede enviar: el composer lo avisa al abrirse, con el maximo, y `Enviar` queda deshabilitado (ver "Composer" en `discussion-detail.md`). El archivo va con su tamano original, tambien si es una imagen.
 - Si el backend rechaza el envio (por ejemplo 404 `Discussion not found` porque la discussion se elimino), se muestra el error y se conservan el contenido y la seleccion para elegir otra o reintentar. Volver a enviar es una operacion nueva, con otra clave.
 - **Resultado incierto** (timeout, corte, 5xx): el archivo, con sus bytes y su clave UUID v4, pasa a los envios pendientes de la discussion de destino. El composer se cierra, se abre esa discussion con un aviso y desde su franja se reintenta sin duplicar o se descarta. Ver "Envios pendientes e idempotencia" en `discussion-detail.md`. No queda en el composer: elegir otro destino desde ahi podria dejar el archivo en dos discussions.
+- **Copia temporal**: en Android el plugin copia el archivo recibido en `cache/` (y una miniatura si es un video). Cada `Enviar` lo lee de ahi, asi que la copia se conserva mientras el contenido este pendiente, tambien despues de un rechazo o de "atras", y se borra cuando deja de estarlo: enviado, pasado a los envios pendientes (que guardan los bytes), cancelado, reemplazado por otro archivo o descartado al cerrar la sesion. Si el plugin entrega la ruta del original, no se toca (`TemporaryCopies`, ver "Composer" en `discussion-detail.md`).
 - Cada archivo compartido es una operacion con su propia clave. No se admiten lotes (`SEND_MULTIPLE`).
 - Los permisos son los del backend: cualquier Membership `ACTIVE` puede listar y enviar archivos.
 
@@ -134,6 +135,7 @@ UI:
 
 ## Limitaciones
 
+- Si la app se cierra con un archivo compartido todavia pendiente, su copia queda en `cache/` hasta que Android la limpie o se comparta otro con el mismo nombre: ahi no se puede distinguir de otros archivos, y por eso no se borra al abrir.
 - Sin busqueda global: el filtro solo cubre lo cargado (ver "Busqueda").
 - Con muchas discussions, llegar a una muy antigua requiere desplazarse y cargar varias paginas (1000 discussions: 20 pedidos de 50).
 - Un 403 se muestra con el texto neutral de `HttpRestClient` ("No tienes permiso para realizar esta acción o tu acceso cambió..."), sin distinguir la causa: el backend no envia un codigo que la identifique. Los errores de red se muestran sin detalle tecnico.
