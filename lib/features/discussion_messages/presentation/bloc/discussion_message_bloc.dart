@@ -129,7 +129,7 @@ class DiscussionMessageBloc
     );
 
     final read = _startRead(event.discussionId);
-    final (result, _) = await _fetchLatest(
+    final result = await _fetchLatest(
       read,
       limit: event.limit,
       type: event.type,
@@ -213,7 +213,10 @@ class DiscussionMessageBloc
             limit: shown.limit,
             type: event.type,
           )
-        : await _fetchLatest(read, limit: shown.limit, type: event.type);
+        : (
+            await _fetchLatest(read, limit: shown.limit, type: event.type),
+            false,
+          );
     if (!_completeRead(read)) {
       return;
     }
@@ -756,7 +759,7 @@ class DiscussionMessageBloc
 
   Future<Result<DiscussionMessagePage>> _fetchPage(
     DiscussionMessageListRequest read, {
-    required int page,
+    required int? page,
     required int limit,
     required DiscussionMessageType? type,
   }) {
@@ -770,49 +773,20 @@ class DiscussionMessageBloc
     );
   }
 
-  /// Lee los mensajes mas recientes: la ultima pagina y, si no esta completa,
-  /// tambien la anterior.
-  ///
-  /// El backend numera las paginas desde la mas antigua, asi que primero hay
-  /// que pedir la 1 para saber cuantas son. Si es la unica, alcanza con ella.
-  Future<(Result<DiscussionMessagePage>, bool)> _fetchLatest(
+  /// Lee los mensajes mas recientes con un solo pedido. El backend junta la
+  /// ultima pagina con la anterior si no esta completa, y numera la respuesta
+  /// como la mas antigua de las dos: desde ahi se cargan los anteriores.
+  Future<Result<DiscussionMessagePage>> _fetchLatest(
     DiscussionMessageListRequest read, {
     required int limit,
     required DiscussionMessageType? type,
-  }) async {
-    final result = await _fetchPage(read, page: 1, limit: limit, type: type);
-    if (result is! Success<DiscussionMessagePage> ||
-        !result.data.hasNext ||
-        !_isCurrentRead(read)) {
-      return (result, false);
-    }
-
-    final oldest = result.data;
-    final lastPage = oldest.totalPages;
-    final isLastFull = oldest.total >= lastPage * oldest.limit;
-    final firstPage = isLastFull ? lastPage : lastPage - 1;
-
-    // Juntas, para no sumar otra espera al abrir la conversacion.
-    final numbers = [
-      for (var number = max(firstPage, 2); number <= lastPage; number++) number,
-    ];
-    final pages = await Future.wait([
-      for (final number in numbers)
-        _fetchPage(read, page: number, limit: oldest.limit, type: type),
-    ]);
-
-    return _fetchFromPage(
-      read,
-      firstPage: firstPage,
-      alreadyRead: {1: result, ...Map.fromIterables(numbers, pages)},
-      limit: oldest.limit,
-      type: type,
-    );
+  }) {
+    return _fetchPage(read, page: null, limit: limit, type: type);
   }
 
   /// Lee desde [firstPage] hasta el mensaje mas reciente y lo devuelve como una
   /// sola pagina, numerada como la mas antigua que se leyo. Si una falla, falla
-  /// todo. [alreadyRead] son las que se acaban de leer, por numero.
+  /// todo.
   ///
   /// Si se eliminaron mensajes mas antiguos, algunos de [shown] pueden haber
   /// pasado a paginas anteriores a [firstPage]: se sigue hacia atras hasta
@@ -825,8 +799,7 @@ class DiscussionMessageBloc
     required int firstPage,
     required int limit,
     required DiscussionMessageType? type,
-    List<DiscussionMessage> shown = const [],
-    Map<int, Result<DiscussionMessagePage>> alreadyRead = const {},
+    required List<DiscussionMessage> shown,
   }) async {
     final byId = <String, DiscussionMessage>{};
     var removedWhileReading = false;
@@ -835,9 +808,12 @@ class DiscussionMessageBloc
     var number = firstPage;
 
     while (true) {
-      final result =
-          alreadyRead[number] ??
-          await _fetchPage(read, page: number, limit: limit, type: type);
+      final result = await _fetchPage(
+        read,
+        page: number,
+        limit: limit,
+        type: type,
+      );
       if (result is! Success<DiscussionMessagePage>) {
         return (result, removedWhileReading);
       }
