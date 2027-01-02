@@ -153,6 +153,7 @@ import '../network/http_client_factory.dart';
 import '../network/network_config.dart';
 import '../network/rest_client.dart';
 import '../storage/credential_storage.dart';
+import '../storage/temporary_copies.dart';
 
 final GetIt sl = GetIt.instance;
 
@@ -199,6 +200,10 @@ Future<void> configureDependencies() async {
     sl.registerLazySingleton<CredentialStorage>(
       createPlatformCredentialStorage,
     );
+  }
+
+  if (!sl.isRegistered<TemporaryCopies>()) {
+    sl.registerLazySingleton<TemporaryCopies>(createPlatformTemporaryCopies);
   }
 
   if (!sl.isRegistered<AuthLocalDataSource>()) {
@@ -848,6 +853,7 @@ Future<void> configureDependencies() async {
       getDiscussion: sl<GetDiscussion>(),
       sendDiscussionMessage: sl<SendDiscussionMessage>(),
       pendingSends: sl<PendingMessageSendStore>(),
+      temporaryCopies: sl<TemporaryCopies>(),
     ),
   );
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:teamflow/firebase_options.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'core/di/service_locator.dart';
 import 'core/network/network_config.dart';
+import 'core/storage/temporary_copies.dart';
 import 'core/widgets/configuration_error_app.dart';
 
 Future<void> main() async {
@@ -22,6 +25,9 @@ Future<void> main() async {
   await _initializeFirebaseSafely();
 
   await configureDependencies();
+
+  // Las que no se llegaron a borrar porque la app se cerro antes.
+  unawaited(sl<TemporaryCopies>().deletePickerLeftovers());
 
   runApp(const MyApp());
 }

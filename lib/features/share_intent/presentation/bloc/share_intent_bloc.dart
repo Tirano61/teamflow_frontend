@@ -7,6 +7,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/result.dart';
+import '../../../../core/storage/temporary_copies.dart';
 import '../../../discussion_messages/domain/entities/discussion_message.dart';
 import '../../../discussion_messages/domain/entities/pending_message_send.dart';
 import '../../../discussion_messages/domain/repositories/pending_message_send_store.dart';
@@ -29,11 +30,13 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     required GetDiscussion getDiscussion,
     required SendDiscussionMessage sendDiscussionMessage,
     required PendingMessageSendStore pendingSends,
+    required TemporaryCopies temporaryCopies,
   }) : _shareIntentDataSource = shareIntentDataSource,
        _getDiscussions = getDiscussions,
        _getDiscussion = getDiscussion,
        _sendDiscussionMessage = sendDiscussionMessage,
        _pendingSends = pendingSends,
+       _temporaryCopies = temporaryCopies,
        super(const ShareIntentState()) {
     on<InitializeShareIntentEvent>(_onInitialize);
     on<ShareIntentAuthStatusChangedEvent>(_onAuthStatusChanged);
@@ -52,8 +55,13 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
   final GetDiscussion _getDiscussion;
   final SendDiscussionMessage _sendDiscussionMessage;
   final PendingMessageSendStore _pendingSends;
+  final TemporaryCopies _temporaryCopies;
 
   StreamSubscription<List<SharedMediaFile>>? _mediaStreamSubscription;
+
+  /// Archivo que se esta leyendo para enviarlo: su copia no se borra hasta
+  /// terminar, aunque el contenido deje de estar pendiente.
+  String? _readingPath;
 
   /// Tamano de pagina del selector. Mayor que el del tablero (20): el
   /// selector solo muestra titulos y asi llega a discussions antiguas con
@@ -192,6 +200,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     final firstFile = event.files.first;
     final signature = _buildSignature(firstFile);
     if (signature == state.lastSignature) {
+      _deleteReceivedCopies(event.files);
       return;
     }
 
@@ -205,6 +214,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
           infoMessageVersion: state.infoMessageVersion + 1,
         ),
       );
+      _deleteReceivedCopies(event.files);
       await _shareIntentDataSource.reset();
       return;
     }
@@ -227,6 +237,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
             : state.infoMessageVersion + 1,
       ),
     );
+    _deleteReceivedCopies(event.files.skip(1));
 
     await _shareIntentDataSource.reset();
 
@@ -580,7 +591,7 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
     );
 
     try {
-      final bytes = await XFile(pending.path).readAsBytes();
+      final bytes = await _readContent(pending);
       // El contexto cambio mientras se leia el archivo: el destino era de la
       // organizacion (o la sesion) anterior y no se sube.
       if (generation != _contextGeneration) {
@@ -698,6 +709,56 @@ class ShareIntentBloc extends Bloc<ShareIntentEvent, ShareIntentState> {
         ),
       );
     }
+  }
+
+  Future<Uint8List> _readContent(SharedContent content) async {
+    _readingPath = content.path;
+    try {
+      return await XFile(content.path).readAsBytes();
+    } finally {
+      _readingPath = null;
+      // Si mientras tanto dejo de estar pendiente, su copia quedo sin borrar.
+      if (!identical(state.pendingContent, content)) {
+        _deleteCopies([content.path], inUse: state.pendingContent);
+      }
+    }
+  }
+
+  /// El contenido pendiente se lee del disco en cada envio, asi que su copia
+  /// dura hasta que deja de estar pendiente por cualquier motivo: enviado,
+  /// en los envios pendientes (que guardan los bytes), cancelado, reemplazado
+  /// o descartado al cerrar la sesion.
+  @override
+  void onChange(Change<ShareIntentState> change) {
+    super.onChange(change);
+    final previous = change.currentState.pendingContent;
+    final next = change.nextState.pendingContent;
+    if (previous != null && !identical(previous, next)) {
+      _deleteCopies([previous.path, previous.thumbnailPath], inUse: next);
+    }
+  }
+
+  void _deleteReceivedCopies(Iterable<SharedMediaFile> files) {
+    _deleteCopies([
+      for (final file in files) ...[file.path.trim(), file.thumbnail?.trim()],
+    ], inUse: state.pendingContent);
+  }
+
+  /// Dos archivos con el mismo nombre comparten la ruta de la copia: no se
+  /// borra la que usa [inUse] ni la que se esta leyendo.
+  void _deleteCopies(Iterable<String?> paths, {SharedContent? inUse}) {
+    unawaited(
+      _temporaryCopies.delete(
+        paths
+            .where(
+              (path) =>
+                  path != _readingPath &&
+                  path != inUse?.path &&
+                  path != inUse?.thumbnailPath,
+            )
+            .toList(),
+      ),
+    );
   }
 
   /// Resultado de un envio que empezo en otro contexto de sesion (otra
