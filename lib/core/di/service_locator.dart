@@ -149,6 +149,7 @@ import '../network/http_rest_client.dart';
 import '../organization/active_organization_resolver.dart';
 import '../organization/active_organization_storage.dart';
 import '../organization/organization_context.dart';
+import '../network/http_client_factory.dart';
 import '../network/network_config.dart';
 import '../network/rest_client.dart';
 import '../storage/credential_storage.dart';
@@ -165,7 +166,7 @@ Future<void> configureDependencies() async {
   }
 
   if (!sl.isRegistered<http.Client>()) {
-    sl.registerLazySingleton<http.Client>(http.Client.new);
+    sl.registerLazySingleton<http.Client>(createApiHttpClient);
   }
 
   if (!sl.isRegistered<SharedPreferences>()) {
