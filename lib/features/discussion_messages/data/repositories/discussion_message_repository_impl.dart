@@ -15,7 +15,7 @@ class DiscussionMessageRepositoryImpl implements DiscussionMessageRepository {
   @override
   Future<Result<DiscussionMessagePage>> getMessagesByDiscussion({
     required String discussionId,
-    int page = 1,
+    required int? page,
     int limit = 50,
     DiscussionMessageType? type,
   }) async {

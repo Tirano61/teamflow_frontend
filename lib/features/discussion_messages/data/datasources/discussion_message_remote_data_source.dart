@@ -8,9 +8,10 @@ import '../../domain/entities/discussion_message.dart';
 import '../models/discussion_message_model.dart';
 
 abstract class DiscussionMessageRemoteDataSource {
+  /// Con [page] en `null` pide los mensajes mas recientes (`page=last`).
   Future<DiscussionMessagePageModel> getMessagesByDiscussion({
     required String discussionId,
-    int page = 1,
+    required int? page,
     int limit = 50,
     DiscussionMessageType? type,
   });
@@ -51,6 +52,9 @@ class DiscussionMessageRemoteDataSourceImpl
   }) : _restClient = restClient,
        _organizationContext = organizationContext;
 
+  /// Valor de `page` con el que el backend devuelve los mensajes mas recientes.
+  static const String _latestMessagesPage = 'last';
+
   final RestClient _restClient;
   final OrganizationContext _organizationContext;
 
@@ -60,7 +64,7 @@ class DiscussionMessageRemoteDataSourceImpl
   @override
   Future<DiscussionMessagePageModel> getMessagesByDiscussion({
     required String discussionId,
-    int page = 1,
+    required int? page,
     int limit = 50,
     DiscussionMessageType? type,
   }) async {
@@ -247,11 +251,14 @@ class DiscussionMessageRemoteDataSourceImpl
   }
 
   QueryParams _buildQueryParameters({
-    required int page,
+    required int? page,
     required int limit,
     DiscussionMessageType? type,
   }) {
-    final params = <String, dynamic>{'page': page, 'limit': limit};
+    final params = <String, dynamic>{
+      'page': page ?? _latestMessagesPage,
+      'limit': limit,
+    };
 
     if (type != null && type != DiscussionMessageType.unknown) {
       params['type'] = type.apiValue;

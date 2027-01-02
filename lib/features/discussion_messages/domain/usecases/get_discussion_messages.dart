@@ -6,13 +6,15 @@ import '../repositories/discussion_message_repository.dart';
 class GetDiscussionMessagesParams {
   const GetDiscussionMessagesParams({
     required this.discussionId,
-    this.page = 1,
+    required this.page,
     this.limit = 50,
     this.type,
   });
 
   final String discussionId;
-  final int page;
+
+  /// Numero de pagina, o `null` para pedir los mensajes mas recientes.
+  final int? page;
   final int limit;
   final DiscussionMessageType? type;
 }
