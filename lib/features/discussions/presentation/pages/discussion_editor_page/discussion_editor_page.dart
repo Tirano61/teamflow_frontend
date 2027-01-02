@@ -1,10 +1,14 @@
-﻿import 'package:file_picker/file_picker.dart';
+﻿import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/di/service_locator.dart';
 import '../../../../../core/router/app_router.dart';
+import '../../../../../core/storage/temporary_copies.dart';
 import '../../../../../core/theme/app_breakpoints.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_radius.dart';
@@ -477,10 +481,11 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
   }
 
   Future<void> _pickAttachment(_AttachmentOption option) async {
+    FilePickerResult? selection;
     try {
       // En Android cargarlo en el selector cierra la app si el archivo no entra
       // en memoria: se lee despues de controlar el tamano.
-      final selection = await FilePicker.platform.pickFiles(type: option.filePickerType, allowMultiple: false, withData: kIsWeb, allowedExtensions: option.allowedExtensions);
+      selection = await FilePicker.platform.pickFiles(type: option.filePickerType, allowMultiple: false, withData: kIsWeb, allowedExtensions: option.allowedExtensions);
 
       if (!mounted || selection == null || selection.files.isEmpty) {
         return;
@@ -516,6 +521,11 @@ class _DiscussionEditorPageState extends State<DiscussionEditorPage> {
     } catch (_) {
       if (mounted) {
         _showMessage('Ocurrió un error al adjuntar el archivo.');
+      }
+    } finally {
+      // Lo elegido ya esta en memoria, o se descarto.
+      if (selection != null) {
+        unawaited(sl<TemporaryCopies>().delete(selection.paths));
       }
     }
   }

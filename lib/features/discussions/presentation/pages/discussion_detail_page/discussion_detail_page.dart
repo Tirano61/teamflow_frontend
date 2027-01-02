@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -5,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../../core/di/service_locator.dart';
 import '../../../../../core/router/app_router.dart';
+import '../../../../../core/storage/temporary_copies.dart';
 import '../../../../work_modules/domain/entities/work_module.dart';
 import '../../../../work_modules/presentation/bloc/work_module_bloc.dart';
 import '../../../../work_modules/presentation/bloc/work_module_event.dart';
@@ -598,8 +602,9 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
   }
 
   Future<void> _pickAndSendAttachment(AttachmentOption option) async {
+    FilePickerResult? selection;
     try {
-      final selection = await FilePicker.platform.pickFiles(
+      selection = await FilePicker.platform.pickFiles(
         type: option.filePickerType,
         allowMultiple: false,
         // En Android cargarlo en el selector cierra la app si el archivo no
@@ -676,6 +681,11 @@ class _DiscussionDetailPageState extends State<DiscussionDetailPage>
     } catch (_) {
       if (mounted) {
         _showMessage('Ocurrió un error al adjuntar el archivo.');
+      }
+    } finally {
+      // Lo elegido ya esta en memoria, o se descarto.
+      if (selection != null) {
+        unawaited(sl<TemporaryCopies>().delete(selection.paths));
       }
     }
   }
