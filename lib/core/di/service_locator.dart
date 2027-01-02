@@ -853,6 +853,7 @@ Future<void> configureDependencies() async {
       getDiscussion: sl<GetDiscussion>(),
       sendDiscussionMessage: sl<SendDiscussionMessage>(),
       pendingSends: sl<PendingMessageSendStore>(),
+      temporaryCopies: sl<TemporaryCopies>(),
     ),
   );
 }
